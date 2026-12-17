@@ -34,6 +34,13 @@ test("an invented key, no choice, a broken answer or a failed Tirion gives idle"
   }
 });
 
+test("the reason of a failed Tirion keeps the end", async (t) => {
+  const { deps } = setup(t, { tirion: () => ({ code: 1, stderr: `${"x".repeat(900)}the cause` }) });
+  const { reason } = await scout(fresh, deps);
+  assert.match(reason!, /^tirion failed with code 1: x+the cause$/);
+  assert.equal(reason!.length, 500);
+});
+
 test("issues with a branch or a finished log entry are not offered again", async (t) => {
   const { deps, git, prompts } = setup(t, { issues, tirion: choose("AZ1") });
   git("branch", "night/AZ1");

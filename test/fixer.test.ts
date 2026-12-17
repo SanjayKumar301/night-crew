@@ -36,6 +36,26 @@ test("the fix is committed on the issue's branch with an attempt trailer", async
   assert.equal(args.includes("--mode"), false);
 });
 
+test("the prompt names the configured checks as the only ones to run, ready for PowerShell", async (t) => {
+  const { deps, prompts } = fixing(t);
+  deps.config.checks = [
+    ["bun", "run", "typecheck"],
+    ["bun", "test", "--path-ignore-patterns=**/a b.spec.ts", "it's", "@x", "a,b"],
+    ["C:/Program Files/bun.exe", "test"],
+  ];
+
+  await fixer(pass(), deps);
+
+  const { text } = prompts[0]!;
+  assert.ok(text.includes([
+    "  bun run typecheck",
+    "  bun test '--path-ignore-patterns=**/a b.spec.ts' 'it''s' '@x' 'a,b'",
+    "  & 'C:/Program Files/bun.exe' test",
+  ].join("\n")), text);
+  assert.match(text, /run only these commands/);
+  assert.match(text, /Other checks may already fail without the change/);
+});
+
 test("the branch starts from the freshly fetched base branch", async (t) => {
   const { deps, git, write } = fixing(t);
   git("checkout", "-b", "other");
@@ -104,11 +124,12 @@ test("no changed files is a failed attempt, then a drop", async (t) => {
   assert.equal(deps.log.read().at(-1)!.detail, "AZ1: no change made");
 });
 
-test("a failed Tirion is a failed attempt, with a short reason", async (t) => {
-  const { deps } = setup(t, { tirion: () => ({ code: 1, stderr: "x".repeat(900) }) });
+test("a failed Tirion is a failed attempt, with a short reason that keeps the end", async (t) => {
+  const { deps } = setup(t, { tirion: () => ({ code: 1, stderr: `${"x".repeat(900)}the cause` }) });
   const result = await fixer(pass(), deps);
   assert.equal(result.status, "retry");
   assert.match(result.reason!, /^tirion failed with code 1: x/);
+  assert.match(result.reason!, /xthe cause$/);
   assert.equal(result.reason!.length, 500);
 });
 

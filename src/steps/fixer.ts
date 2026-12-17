@@ -56,6 +56,13 @@ async function checkOut(deps: Deps, pass: Pass, mark: string): Promise<boolean> 
   return done;
 }
 
+// Single quotes keep PowerShell from reading *, spaces and the like; a quoted command needs & to run.
+const quote = (arg: string) => (/^[\w./:=-]+$/.test(arg) ? arg : `'${arg.replaceAll("'", "''")}'`);
+const commandLine = (command: string[]) => {
+  const line = command.map(quote).join(" ");
+  return line.startsWith("'") ? `& ${line}` : line;
+};
+
 function prompt({ config }: Deps, issue: Issue, rejected: string | null): string {
   const again = rejected ? `\nThe first attempt was rejected, so correct it: ${rejected}\n` : "";
   return `Fix this SonarQube issue in this repository:
@@ -65,5 +72,9 @@ Rules:
 - Fix only this issue, without changing behaviour.
 - Do not edit anything under these protected paths: ${config.protectedPaths.join(", ")}
 - Do not commit, push or switch branches. Leave the change in the working directory.
+
+To verify the change, run only these commands:
+${config.checks.map((command) => `  ${commandLine(command)}`).join("\n")}
+Other checks may already fail without the change, so do not run them.
 `;
 }

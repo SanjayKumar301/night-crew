@@ -16,6 +16,16 @@ export type Deps = {
 
 export const maxReason = 500;
 
+/** `name: output`, cut to `maxReason` from the front of the output: its end is where the failure is told. */
+export const withEnd = (name: string, output: string) =>
+  `${name}: ${output.slice(name.length + ": ".length - maxReason)}`;
+
+/** A TirionError reads `what happened: output`. */
+export function tirionReason({ message }: TirionError): string {
+  const colon = message.indexOf(": ");
+  return withEnd(message.slice(0, colon), message.slice(colon + 2));
+}
+
 /** Whether `file` is, or is inside, one of the protected paths. */
 export const isProtected = (protectedPaths: string[], file: string) =>
   protectedPaths.some((path) => file === path || file.startsWith(path.endsWith("/") ? path : `${path}/`));
@@ -57,6 +67,6 @@ export async function orFail(deps: Deps, pass: Pass, work: () => Promise<Pass>):
     return await work();
   } catch (error) {
     if (!(error instanceof TirionError)) throw error;
-    return fail(deps, pass, error.message);
+    return fail(deps, pass, tirionReason(error));
   }
 }

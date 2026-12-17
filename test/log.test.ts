@@ -3,7 +3,7 @@ import { appendFileSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test, type TestContext } from "node:test";
-import { ShiftLog } from "../src/log.ts";
+import { consoleLine, ShiftLog } from "../src/log.ts";
 
 const now = () => new Date("2026-12-17T22:00:00.000Z");
 const entry = { passId: "p1", step: "scout", event: "picked" };
@@ -19,6 +19,27 @@ test("append creates the folder, writes one JSON line and stamps the time", (t) 
   const written = new ShiftLog(file, now).append(entry);
   assert.deepEqual(written, { at: "2026-12-17T22:00:00.000Z", ...entry });
   assert.equal(readFileSync(file, "utf8"), `${JSON.stringify(written)}\n`);
+});
+
+test("the callback gets each entry once it is in the file", (t) => {
+  const seen: unknown[] = [];
+  const log: ShiftLog = new ShiftLog(logFile(t), now, (written) => seen.push([written, log.read().length]));
+  const first = log.append(entry);
+  const second = log.append({ ...entry, event: "done" });
+  assert.deepEqual(seen, [[first, 1], [second, 2]]);
+});
+
+test("a console line shows the local time, step, event and detail", () => {
+  const at = new Date(2026, 11, 17, 9, 5, 7).toISOString();
+  assert.equal(consoleLine({ at, ...entry }), "09:05:07 scout picked");
+  assert.equal(consoleLine({ at, ...entry, detail: "AZ1: ok" }), "09:05:07 scout picked AZ1: ok");
+});
+
+test("a long or multi-line detail stays on one line of at most 110 characters", () => {
+  const at = new Date(2026, 11, 17, 9, 5, 7).toISOString();
+  const line = consoleLine({ at, ...entry, detail: `one\r\n\ttwo \u001b[31mred\u001b[0m ${"x".repeat(200)}` });
+  assert.match(line, /^09:05:07 scout picked one two red x+$/);
+  assert.equal(line.length, 110);
 });
 
 test("read on a missing file returns nothing", (t) => {

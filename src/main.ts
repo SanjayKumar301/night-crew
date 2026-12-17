@@ -3,7 +3,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { runCommand } from "./command.ts";
 import { loadConfig } from "./config.ts";
-import { ShiftLog } from "./log.ts";
+import { consoleLine, ShiftLog } from "./log.ts";
 import { writeReport } from "./report.ts";
 import { openShift, reportFileFor, runShift, takeLock } from "./shift.ts";
 
@@ -35,7 +35,7 @@ async function start(configFile: string, given: string | undefined): Promise<voi
     console.log(`Night Crew on ${config.repo}, logging to ${shift.logFile}`);
     await runShift({
       config: { ...config, shiftHours: shift.hours },
-      log: new ShiftLog(shift.logFile),
+      log: new ShiftLog(shift.logFile, undefined, (entry) => console.log(consoleLine(entry))),
       run: runCommand,
       fetcher: fetch,
       now: () => new Date(),

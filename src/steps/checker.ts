@@ -1,6 +1,6 @@
 import { git } from "../git.ts";
 import type { Pass } from "../types.ts";
-import { fail, isProtected, logged, maxReason, type Deps } from "./step.ts";
+import { fail, isProtected, logged, withEnd, type Deps } from "./step.ts";
 
 const timeoutMs = 15 * 60_000;
 
@@ -25,9 +25,7 @@ async function check(pass: Pass, deps: Deps): Promise<Pass> {
     const { code, stdout, stderr, timedOut } = await deps.run(command!, args, { cwd: workdir, timeoutMs });
     if (code === 0 && !timedOut) continue;
     const name = `"${[command, ...args].join(" ")}" ${timedOut ? "timed out" : "failed"}`;
-    // The end of the output is where the failure is told.
-    const output = `${stdout}\n${stderr}`.trim().slice(name.length + ": ".length - maxReason);
-    return fail(deps, pass, `${name}: ${output}`);
+    return fail(deps, pass, withEnd(name, `${stdout}\n${stderr}`.trim()));
   }
   return pass;
 }

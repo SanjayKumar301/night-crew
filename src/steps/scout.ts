@@ -2,7 +2,7 @@ import { git } from "../git.ts";
 import { listOpenIssues } from "../sonar.ts";
 import { TirionError } from "../tirion.ts";
 import type { Issue, Pass } from "../types.ts";
-import { ask, isProtected, logged, maxReason, type Deps } from "./step.ts";
+import { ask, isProtected, logged, maxReason, tirionReason, type Deps } from "./step.ts";
 
 export async function scout(pass: Pass, deps: Deps): Promise<Pass> {
   if (pass.status !== "active" || pass.issue) return pass;
@@ -29,7 +29,7 @@ async function pick(pass: Pass, deps: Deps): Promise<Pass> {
     return idle(found, key === null ? `nothing chosen: ${reason}` : `chose an unknown issue: ${key}`);
   } catch (error) {
     if (!(error instanceof TirionError)) throw error;
-    return idle(pass, error.message);
+    return idle(pass, tirionReason(error));
   }
 }
 
