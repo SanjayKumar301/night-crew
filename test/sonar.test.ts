@@ -4,6 +4,7 @@ import type { Config } from "../src/config.ts";
 import { listOpenIssues, pullRequestGate } from "../src/sonar.ts";
 
 const config = { sonarUrl: "https://sonar.example", sonarProject: "owner_name" } as Config;
+const sha = "0123456789abcdef0123456789abcdef01234567";
 
 function fakeFetch(...responses: [number, unknown][]) {
   const calls: { url: URL; authorization: string | null }[] = [];
@@ -50,9 +51,9 @@ test("open issues are read from every page, without the component prefix", async
 
 test("the token is sent as a Bearer token when it is set", async (t) => {
   sonarToken(t, "secret");
-  const { fetcher, calls } = fakeFetch(page(1, 0, []), [200, { projectStatus: { status: "OK" } }]);
+  const { fetcher, calls } = fakeFetch(page(1, 0, []), [200, { pullRequests: [] }]);
   await listOpenIssues(fetcher, config);
-  await pullRequestGate(fetcher, config, 7);
+  await pullRequestGate(fetcher, config, 7, sha);
   assert.deepEqual(calls.map((call) => call.authorization), ["Bearer secret", "Bearer secret"]);
 });
 
@@ -60,25 +61,34 @@ test("a failed issue search throws", async () => {
   await assert.rejects(listOpenIssues(fakeFetch([500, {}]).fetcher, config), /500/);
 });
 
-test("the gate of a pull request is read", async () => {
-  const cases: [number, string | undefined, string][] = [
-    [404, undefined, "pending"],
-    [200, "NONE", "pending"],
-    [200, "OK", "passed"],
-    [200, "ERROR", "failed"],
+const analyzed = (qualityGateStatus?: string, commit = sha, key = "7") =>
+  ({ key, commit: { sha: commit }, status: { qualityGateStatus } });
+
+test("the gate of a pull request is read for the pushed commit", async () => {
+  const cases: [string, unknown[], string][] = [
+    ["no pull request", [], "pending"],
+    ["another pull request", [analyzed("OK", sha, "8")], "pending"],
+    ["stale OK", [analyzed("OK", "old")], "pending"],
+    ["stale ERROR", [analyzed("ERROR", "old")], "pending"],
+    ["not analyzed", [{ key: "7" }], "pending"],
+    ["no status", [analyzed()], "pending"],
+    ["NONE", [analyzed("NONE")], "pending"],
+    ["OK", [analyzed("ERROR", sha, "8"), analyzed("OK")], "passed"],
+    ["ERROR", [analyzed("ERROR")], "failed"],
   ];
-  for (const [status, gate, expected] of cases) {
-    const { fetcher, calls } = fakeFetch([status, { projectStatus: { status: gate } }]);
-    assert.equal(await pullRequestGate(fetcher, config, 7), expected, `${status} ${gate}`);
-    assert.equal(calls[0]!.url.pathname, "/api/qualitygates/project_status");
-    assert.equal(calls[0]!.url.searchParams.get("projectKey"), "owner_name");
-    assert.equal(calls[0]!.url.searchParams.get("pullRequest"), "7");
+  for (const [name, pullRequests, expected] of cases) {
+    const { fetcher, calls } = fakeFetch([200, { pullRequests }]);
+    assert.equal(await pullRequestGate(fetcher, config, 7, sha), expected, name);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0]!.url.pathname, "/api/project_pull_requests/list");
+    assert.equal(calls[0]!.url.searchParams.get("project"), "owner_name");
   }
 });
 
 test("a gate that cannot be read throws", async () => {
-  for (const status of [401, 500]) {
-    await assert.rejects(pullRequestGate(fakeFetch([status, {}]).fetcher, config, 7), new RegExp(`${status}`));
+  for (const status of [401, 404, 500]) {
+    await assert.rejects(pullRequestGate(fakeFetch([status, {}]).fetcher, config, 7, sha), new RegExp(`${status}`));
   }
-  await assert.rejects(pullRequestGate(fakeFetch([200, {}]).fetcher, config, 7), /status/);
+  const unknown = fakeFetch([200, { pullRequests: [analyzed("WARN")] }]);
+  await assert.rejects(pullRequestGate(unknown.fetcher, config, 7, sha), /status: WARN/);
 });

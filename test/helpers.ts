@@ -28,8 +28,8 @@ export type World = {
   issues?: Issue[];
   /** Answers one Tirion call: the final text, or a failed command. */
   tirion?: (prompt: string) => string | Partial<Result>;
-  /** Gate statuses in order; the last one repeats. */
-  gates?: ("OK" | "ERROR" | "NONE")[];
+  /** Gate statuses in order; the last one repeats. OLD_ERROR is an ERROR still reported for the previous commit. */
+  gates?: ("OK" | "ERROR" | "NONE" | "OLD_ERROR")[];
   check?: (command: string[]) => Partial<Result>;
 };
 
@@ -95,9 +95,15 @@ export function setup(t: TestContext, world: World = {}) {
   };
 
   const fetcher = (async (input: URL) => {
-    if (input.pathname === "/api/qualitygates/project_status") {
-      const status = gates.length > 1 ? gates.shift() : gates[0];
-      return Response.json({ projectStatus: { status } });
+    if (input.pathname === "/api/project_pull_requests/list") {
+      const gate = gates.length > 1 ? gates.shift() : gates[0];
+      const old = gate === "OLD_ERROR";
+      const pullRequests = pulls.map(({ number, head }) => ({
+        key: String(number),
+        commit: { sha: git("rev-parse", old ? `${head}~1` : head) },
+        status: { qualityGateStatus: old ? "ERROR" : gate },
+      }));
+      return Response.json({ pullRequests });
     }
     const issues = (world.issues ?? [issue]).map(({ file, ...found }) => ({ ...found, component: `fork:${file}` }));
     return Response.json({ paging: { total: issues.length }, issues });

@@ -46,6 +46,19 @@ test("a failed gate is retried once, then dropped and closed", async (t) => {
   assert.equal(pulls[0]!.comment, "SonarQube quality gate failed");
 });
 
+test("the first commit's ERROR is not taken for the second fix", async (t) => {
+  const { deps, git, write, pulls, sleeps } = fixed(t, { gates: ["ERROR", "OLD_ERROR", "OK"] });
+  assert.equal((await gatekeeper(onBranch(), deps)).status, "retry");
+
+  write("src/a.ts", "fixed again\n");
+  git("commit", "--all", "-m", "Fix again");
+  const second = await gatekeeper(onBranch({ attempt: 2 }), deps);
+
+  assert.equal(second.status, "passed");
+  assert.deepEqual(sleeps, [30_000]);
+  assert.equal(pulls[0]!.state, "open");
+});
+
 test("killed after closing a dropped pull request, no new one is opened", async (t) => {
   const { deps, pulls } = fixed(t, { gates: ["ERROR"] });
   await gatekeeper(onBranch({ attempt: 2 }), deps);

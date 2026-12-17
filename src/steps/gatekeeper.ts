@@ -23,21 +23,22 @@ async function gate(pass: Pass, deps: Deps): Promise<Pass> {
     return { ...pass, status: "dropped", reason: "its pull request is already closed" };
   }
   await git(run, config, "push", "origin", `refs/heads/${branch}:refs/heads/${branch}`);
+  const sha = await git(run, config, "rev-parse", `refs/heads/${branch}`);
   const { number, url } = open ?? (await openPullRequest(run, config, describe(pass)));
 
   const opened: Pass = { ...pass, prNumber: number, prUrl: url };
-  const result = await awaitGate(deps, number);
+  const result = await awaitGate(deps, number, sha);
   if (result === "passed") return { ...opened, status: "passed" };
   if (result === "failed") return fail(deps, opened, "SonarQube quality gate failed");
   return fail(deps, opened, "no SonarQube result", true);
 }
 
-async function awaitGate({ fetcher, config, now, sleep }: Deps, number: number) {
+async function awaitGate({ fetcher, config, now, sleep }: Deps, number: number, sha: string) {
   const deadline = now().getTime() + waitMs;
-  let result = await pullRequestGate(fetcher, config, number);
+  let result = await pullRequestGate(fetcher, config, number, sha);
   while (result === "pending" && now().getTime() < deadline) {
     await sleep(pollMs);
-    result = await pullRequestGate(fetcher, config, number);
+    result = await pullRequestGate(fetcher, config, number, sha);
   }
   return result;
 }

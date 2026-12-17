@@ -42,16 +42,17 @@ export async function pullRequestGate(
   fetcher: typeof fetch,
   config: Config,
   prNumber: number,
+  sha: string,
 ): Promise<"passed" | "failed" | "pending"> {
-  const response = await get(fetcher, config, "/api/qualitygates/project_status", {
-    projectKey: config.sonarProject,
-    pullRequest: String(prNumber),
-  });
-  // SonarQube does not know a pull request until it has analyzed it.
-  if (response.status === 404) return "pending";
-  const status = (await body<{ projectStatus?: { status?: string } }>(response)).projectStatus?.status;
+  const { pullRequests } = await body<{
+    pullRequests: { key: string; commit?: { sha?: string }; status?: { qualityGateStatus?: string } }[];
+  }>(await get(fetcher, config, "/api/project_pull_requests/list", { project: config.sonarProject }));
+  // Until the pushed commit is analyzed, the result shown is an earlier commit's.
+  const found = pullRequests.find((each) => each.key === String(prNumber));
+  if (found?.commit?.sha !== sha) return "pending";
+  const status = found.status?.qualityGateStatus;
   if (status === "OK") return "passed";
   if (status === "ERROR") return "failed";
-  if (status === "NONE") return "pending";
+  if (status === undefined || status === "NONE") return "pending";
   throw new Error(`SonarQube gave an unknown gate status: ${status}`);
 }

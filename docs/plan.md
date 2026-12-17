@@ -84,13 +84,13 @@ export type LogEntry = { at: string; passId: string | null; step: string; event:
 
 **Produces:**
 - `listOpenIssues(fetcher: typeof fetch, config: Config): Promise<Issue[]>` (`/api/issues/search`, all pages)
-- `pullRequestGate(fetcher, config, prNumber: number): Promise<"passed" | "failed" | "pending">` (`/api/qualitygates/project_status`)
+- `pullRequestGate(fetcher, config, prNumber: number, sha: string): Promise<"passed" | "failed" | "pending">` (`/api/project_pull_requests/list`; `sha` is the pushed commit's full sha)
 - `findPullRequest(run: Run, config, branch): Promise<{ number: number; url: string } | null>`
 - `openPullRequest(run, config, { branch, title, body })`, `closePullRequest(run, config, number, comment)`
 
 - [ ] Tests, then code:
   - the component prefix is removed from `file`
-  - a 404 or status `NONE` is `pending`, `OK` is `passed`, `ERROR` is `failed`; a 401 or 500 throws
+  - an absent pull request, another commit's sha, or a missing or `NONE` status is `pending`; `OK` is `passed`, `ERROR` is `failed`; any other status or HTTP error throws
   - every `gh` call names `--repo <config.repo>`, so it can never reach the original project
 - [ ] Commit: `Read SonarQube results and manage pull requests`
 
