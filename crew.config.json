@@ -1,0 +1,9 @@
+{
+  "repo": "SanjayKumar301/json-2-csv",
+  "baseBranch": "main",
+  "workdir": "../json-2-csv",
+  "sonarUrl": "https://sonarcloud.io",
+  "sonarProject": "SanjayKumar301_json-2-csv",
+  "checks": [["npm", "run", "lint"], ["npm", "test"]],
+  "protectedPaths": ["test/"]
+}
