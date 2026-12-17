@@ -1,0 +1,13 @@
+{"at":"2026-12-17T10:48:37.945Z","passId":null,"step":"shift","event":"started","detail":"SanjayKumar301/json-2-csv, 0.15 hours"}
+{"at":"2026-12-17T10:48:37.977Z","passId":"89580644-e9a4-4cff-a7b3-defbbe04283a","step":"scout","event":"start"}
+{"at":"2026-12-17T10:48:55.674Z","passId":"89580644-e9a4-4cff-a7b3-defbbe04283a","step":"scout","event":"done","detail":"AaKDebJ2nXpJ4S3wc7qD; skipped AaKDebLVnXpJ4S3wc7qE (In src/json2csv.ts line 117, `fieldNames.sort()` orders by UTF-16 code units. Using `localeCompare` would change the header column order when `sortHeader: true`, for example with mixed-case or accented names, and could make it depend on the runtime locale. That changes observable output, so it is not behaviour-preserving.)"}
+{"at":"2026-12-17T10:48:55.679Z","passId":"89580644-e9a4-4cff-a7b3-defbbe04283a","step":"fixer","event":"start","detail":"AaKDebJ2nXpJ4S3wc7qD"}
+{"at":"2026-12-17T10:49:39.922Z","passId":"89580644-e9a4-4cff-a7b3-defbbe04283a","step":"fixer","event":"done","detail":"AaKDebJ2nXpJ4S3wc7qD"}
+{"at":"2026-12-17T10:49:39.924Z","passId":"89580644-e9a4-4cff-a7b3-defbbe04283a","step":"checker","event":"start","detail":"AaKDebJ2nXpJ4S3wc7qD"}
+{"at":"2026-12-17T10:49:45.501Z","passId":"89580644-e9a4-4cff-a7b3-defbbe04283a","step":"checker","event":"done","detail":"AaKDebJ2nXpJ4S3wc7qD"}
+{"at":"2026-12-17T10:49:45.503Z","passId":"89580644-e9a4-4cff-a7b3-defbbe04283a","step":"reviewer","event":"start","detail":"AaKDebJ2nXpJ4S3wc7qD"}
+{"at":"2026-12-17T10:50:04.260Z","passId":"89580644-e9a4-4cff-a7b3-defbbe04283a","step":"reviewer","event":"done","detail":"AaKDebJ2nXpJ4S3wc7qD"}
+{"at":"2026-12-17T10:50:04.263Z","passId":"89580644-e9a4-4cff-a7b3-defbbe04283a","step":"gatekeeper","event":"start","detail":"AaKDebJ2nXpJ4S3wc7qD"}
+{"at":"2026-12-17T10:50:48.377Z","passId":"89580644-e9a4-4cff-a7b3-defbbe04283a","step":"gatekeeper","event":"passed","detail":"AaKDebJ2nXpJ4S3wc7qD: https://github.com/SanjayKumar301/json-2-csv/pull/1"}
+{"at":"2026-12-17T10:50:48.388Z","passId":"89580644-e9a4-4cff-a7b3-defbbe04283a","step":"record","event":"passed","detail":"AaKDebJ2nXpJ4S3wc7qD: https://github.com/SanjayKumar301/json-2-csv/pull/1"}
+{"at":"2026-12-17T10:57:37.954Z","passId":null,"step":"shift","event":"ended"}
