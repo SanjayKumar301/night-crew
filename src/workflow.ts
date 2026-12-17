@@ -77,7 +77,8 @@ export async function runPass(deps: Deps, checkpointFile: string): Promise<Pass>
   });
 
   const run = () => {
-    if (!checkpoint) return runner.run(workflow.workflow, { input: { pass: newPass() } });
+    // The target is saved with the pass, so that no other target's shift carries it on.
+    if (!checkpoint) return runner.run(workflow.workflow, { input: { pass: newPass(), repo: deps.config.repo } });
     const input = checkpoint.state.input as { pass: Pass };
     // After a failed step nothing is listed as next: it is the one scheduled and not completed.
     const { nextNodeIds, scheduledNodeIds, completedNodeIds } = checkpoint;

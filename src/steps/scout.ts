@@ -2,7 +2,7 @@ import { git } from "../git.ts";
 import { listOpenIssues } from "../sonar.ts";
 import { TirionError } from "../tirion.ts";
 import type { Issue, Pass } from "../types.ts";
-import { ask, logged, maxReason, type Deps } from "./step.ts";
+import { ask, isProtected, logged, maxReason, type Deps } from "./step.ts";
 
 export async function scout(pass: Pass, deps: Deps): Promise<Pass> {
   if (pass.status !== "active" || pass.issue) return pass;
@@ -14,7 +14,9 @@ const idle = (pass: Pass, reason: string): Pass => ({ ...pass, status: "idle", r
 async function pick(pass: Pass, deps: Deps): Promise<Pass> {
   const issues = await listOpenIssues(deps.fetcher, deps.config);
   const tried = await triedKeys(deps, issues);
-  const candidates = issues.filter((issue) => !tried.has(issue.key));
+  const candidates = issues.filter(
+    ({ key, file }) => !tried.has(key) && !isProtected(deps.config.protectedPaths, file),
+  );
   if (candidates.length === 0) return idle(pass, "no candidate issues");
 
   try {

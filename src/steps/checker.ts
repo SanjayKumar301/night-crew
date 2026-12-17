@@ -1,6 +1,6 @@
 import { git } from "../git.ts";
 import type { Pass } from "../types.ts";
-import { fail, logged, maxReason, type Deps } from "./step.ts";
+import { fail, isProtected, logged, maxReason, type Deps } from "./step.ts";
 
 const timeoutMs = 15 * 60_000;
 
@@ -18,9 +18,7 @@ async function check(pass: Pass, deps: Deps): Promise<Pass> {
   const files = diff.split("\0").filter(Boolean);
   if (files.length === 0) return fail(deps, pass, "no change made");
 
-  const isProtected = (file: string) =>
-    protectedPaths.some((path) => file === path || file.startsWith(path.endsWith("/") ? path : `${path}/`));
-  const touched = files.filter(isProtected);
+  const touched = files.filter((file) => isProtected(protectedPaths, file));
   if (touched.length > 0) return fail(deps, pass, `changed protected files: ${touched.join(", ")}`);
 
   for (const [command, ...args] of checks) {

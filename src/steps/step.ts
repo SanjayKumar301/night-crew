@@ -16,6 +16,10 @@ export type Deps = {
 
 export const maxReason = 500;
 
+/** Whether `file` is, or is inside, one of the protected paths. */
+export const isProtected = (protectedPaths: string[], file: string) =>
+  protectedPaths.some((path) => file === path || file.startsWith(path.endsWith("/") ? path : `${path}/`));
+
 /** Logs the start and the end of a step that has work to do. */
 export async function logged(
   deps: Deps,

@@ -49,6 +49,15 @@ test("issues with a branch or a finished log entry are not offered again", async
   assert.equal(prompts[0]!.text.includes('"AZ1"'), false);
 });
 
+test("issues in protected files are not offered", async (t) => {
+  const found = [{ ...issue, key: "AZ1", file: "test/a.test.ts" }, { ...issue, key: "AZ2" }];
+  const { deps, prompts } = setup(t, { issues: found, tirion: choose("AZ1") });
+
+  assert.equal((await scout(fresh, deps)).status, "idle");
+  assert.ok(prompts[0]!.text.includes(JSON.stringify(found.slice(1))));
+  assert.equal(prompts[0]!.text.includes("test/a.test.ts"), false);
+});
+
 test("without candidates Tirion is not called", async (t) => {
   const { deps, prompts } = setup(t, { issues: [] });
   assert.equal((await scout(fresh, deps)).status, "idle");

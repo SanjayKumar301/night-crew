@@ -126,7 +126,7 @@ Steps: `scout, fix1, check1, review1, gate1, fix2, check2, review2, gate2, recor
 
 **Files:** create `src/shift.ts`, `src/report.ts`, `src/main.ts`; tests alongside.
 
-**Produces:** `runShift(deps): Promise<void>`, `buildReport(entries: LogEntry[]): string`; `npm start`, `npm run report`.
+**Produces:** `runShift(deps): Promise<void>`, `buildReport(entries: LogEntry[]): string`; `npm start`, `npm run report`. Here `deps` is `Deps` plus `{ checkpointFile; reportFile; every }`, where `every(ms, task)` is the timer and returns its stop function. The workflow's input, and so the checkpoint, also holds `repo`, so that another target's shift refuses it.
 
 - [ ] Tests, then code (fake clock):
   - a shift ends after `shiftHours`, counted from its first log entry, including after a restart

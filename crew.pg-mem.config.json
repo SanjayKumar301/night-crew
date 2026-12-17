@@ -1,0 +1,17 @@
+{
+  "repo": "SanjayKumar301/pg-mem",
+  "baseBranch": "master",
+  "workdir": "../pg-mem",
+  "sonarUrl": "https://sonarcloud.io",
+  "sonarProject": "SanjayKumar301_pg-mem",
+  "checks": [
+    ["bun", "run", "typecheck"],
+    [
+      "bun", "test", "--timeout", "60000",
+      "--path-ignore-patterns=**/mikro-orm-real.spec.ts",
+      "--path-ignore-patterns=**/typeorm-real.spec.ts",
+      "--path-ignore-patterns=**/mirrorbytes.spec.ts"
+    ]
+  ],
+  "protectedPaths": ["src/tests/", ".deno/", ".github/", "package.json", "bun.lockb"]
+}

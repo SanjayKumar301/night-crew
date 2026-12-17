@@ -1,0 +1,55 @@
+import { join } from "node:path";
+import { setTimeout as sleep } from "node:timers/promises";
+import { parseArgs } from "node:util";
+import { runCommand } from "./command.ts";
+import { loadConfig } from "./config.ts";
+import { ShiftLog } from "./log.ts";
+import { writeReport } from "./report.ts";
+import { openShift, reportFileFor, runShift, takeLock } from "./shift.ts";
+
+const { values } = parseArgs({
+  options: {
+    config: { type: "string", default: "crew.config.json" },
+    hours: { type: "string" },
+    report: { type: "string" },
+  },
+});
+
+if (values.report) {
+  const file = reportFileFor(values.report);
+  writeReport(new ShiftLog(values.report), file);
+  console.log(`Report written to ${file}`);
+} else {
+  await start(values.config, values.hours);
+}
+
+async function start(configFile: string, given: string | undefined): Promise<void> {
+  const hours = given === undefined ? undefined : Number(given);
+  if (hours !== undefined && !(Number.isFinite(hours) && hours > 0)) {
+    throw new Error("--hours must be a positive number");
+  }
+  const config = loadConfig(configFile);
+  const unlock = takeLock(join("state", "lock"));
+  try {
+    const shift = openShift({ state: "state", runs: "runs" }, config, hours, new Date());
+    console.log(`Night Crew on ${config.repo}, logging to ${shift.logFile}`);
+    await runShift({
+      config: { ...config, shiftHours: shift.hours },
+      log: new ShiftLog(shift.logFile),
+      run: runCommand,
+      fetcher: fetch,
+      now: () => new Date(),
+      sleep: (ms) => sleep(ms),
+      every: (ms, task) => {
+        const timer = setInterval(task, ms);
+        return () => clearInterval(timer);
+      },
+      checkpointFile: join("state", "checkpoint.json"),
+      reportFile: shift.reportFile,
+    });
+    shift.close();
+    console.log(`Shift over. Report: ${shift.reportFile}`);
+  } finally {
+    unlock();
+  }
+}
