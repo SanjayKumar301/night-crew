@@ -1,4 +1,5 @@
 import { spawn, spawnSync, type ChildProcess } from "node:child_process";
+import { join } from "node:path";
 
 export type Run = (
   command: string,
@@ -7,6 +8,8 @@ export type Run = (
 ) => Promise<{ code: number; stdout: string; stderr: string; timedOut: boolean }>;
 
 const windows = process.platform === "win32";
+// Absolute, so that a taskkill planted on PATH is never started.
+const taskkill = join(process.env.SystemRoot ?? "C:\\Windows", "System32", "taskkill.exe");
 
 // npm is a .cmd file on Windows, which only a shell can start, so its arguments need quoting.
 const quote = (arg: string) => (/^[\w./:=@-]+$/.test(arg) ? arg : `"${arg}"`);
@@ -15,7 +18,7 @@ function killTree(child: ChildProcess): void {
   if (child.pid === undefined) return;
   if (!windows) process.kill(-child.pid, "SIGKILL");
   // If taskkill is refused, at least the command itself must stop.
-  else if (spawnSync("taskkill", ["/pid", String(child.pid), "/t", "/f"]).status !== 0) child.kill("SIGKILL");
+  else if (spawnSync(taskkill, ["/pid", String(child.pid), "/t", "/f"]).status !== 0) child.kill("SIGKILL");
   // A process that escaped the tree must not keep the pipes, and so the caller, open.
   child.stdout?.destroy();
   child.stderr?.destroy();
