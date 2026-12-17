@@ -1,0 +1,70 @@
+import { git } from "../git.ts";
+import { listOpenIssues } from "../sonar.ts";
+import { TirionError } from "../tirion.ts";
+import type { Issue, Pass } from "../types.ts";
+import { ask, logged, maxReason, type Deps } from "./step.ts";
+
+export async function scout(pass: Pass, deps: Deps): Promise<Pass> {
+  if (pass.status !== "active" || pass.issue) return pass;
+  return logged(deps, "scout", pass, () => pick(pass, deps));
+}
+
+const idle = (pass: Pass, reason: string): Pass => ({ ...pass, status: "idle", reason: reason.slice(0, maxReason) });
+
+async function pick(pass: Pass, deps: Deps): Promise<Pass> {
+  const issues = await listOpenIssues(deps.fetcher, deps.config);
+  const tried = await triedKeys(deps, issues);
+  const candidates = issues.filter((issue) => !tried.has(issue.key));
+  if (candidates.length === 0) return idle(pass, "no candidate issues");
+
+  try {
+    const { text } = await ask(deps, prompt(candidates), true);
+    const { key, reason, skipped } = parse(text);
+    const known = new Set(issues.map((issue) => issue.key));
+    const found = { ...pass, skipped: skipped.filter((each) => known.has(each?.key)) };
+    const issue = candidates.find((each) => each.key === key);
+    if (issue) return { ...found, issue };
+    return idle(found, key === null ? `nothing chosen: ${reason}` : `chose an unknown issue: ${key}`);
+  } catch (error) {
+    if (!(error instanceof TirionError)) throw error;
+    return idle(pass, error.message);
+  }
+}
+
+async function triedKeys(deps: Deps, issues: Issue[]): Promise<Set<string>> {
+  await git(deps.run, deps.config, "fetch", "--prune", "origin");
+  const refs = await git(
+    deps.run, deps.config, "for-each-ref", "--format=%(refname)", "refs/heads/night", "refs/remotes/origin/night",
+  );
+  const branches = new Set(refs.split("\n").map((ref) => ref.slice(ref.lastIndexOf("/") + 1)));
+  const finished = deps.log.read().filter(({ event }) => event === "dropped" || event === "passed");
+  const inLog = ({ key }: Issue) =>
+    finished.some(({ detail }) => detail === key || detail?.startsWith(`${key}:`));
+  return new Set(issues.filter((issue) => branches.has(issue.key) || inLog(issue)).map((issue) => issue.key));
+}
+
+const prompt = (candidates: Issue[]) => `Choose one SonarQube issue that is safe to fix in this repository:
+a small, local change that cannot alter behaviour. Do not change any file.
+
+Answer with JSON only, in this shape:
+{"key": string|null, "reason": string, "skipped": [{"key": string, "reason": string}]}
+Use null for "key" if none is safe. List the issues you rejected in "skipped".
+
+Issues:
+${JSON.stringify(candidates)}
+`;
+
+type Choice = { key: unknown; reason: string; skipped: Pass["skipped"] };
+
+function parse(text: string): Choice {
+  // Taking the outer braces also removes a code fence around the JSON.
+  const json = text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1);
+  let choice: Partial<Choice>;
+  try {
+    choice = Object(JSON.parse(json));
+  } catch {
+    throw new TirionError(`scout answer is not JSON: ${text}`);
+  }
+  const { key, reason, skipped } = choice;
+  return { key: key ?? null, reason: String(reason), skipped: Array.isArray(skipped) ? skipped : [] };
+}

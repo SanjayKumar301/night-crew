@@ -1,0 +1,69 @@
+import { git } from "../git.ts";
+import type { Issue, Pass } from "../types.ts";
+import { ask, fail, logged, orFail, type Deps } from "./step.ts";
+
+export async function fixer(pass: Pass, deps: Deps): Promise<Pass> {
+  const { issue, status } = pass;
+  if (!issue || (status !== "active" && status !== "retry")) return pass;
+  const current: Pass = {
+    ...pass,
+    status: "active",
+    attempt: status === "retry" ? 2 : pass.attempt,
+    branch: `night/${issue.key}`,
+    reason: null,
+  };
+  return logged(deps, "fixer", current, () => orFail(deps, current, () => fix(deps, current, issue, pass.reason)));
+}
+
+async function fix(deps: Deps, pass: Pass, issue: Issue, rejected: string | null): Promise<Pass> {
+  const inRepo = (...args: string[]) => git(deps.run, deps.config, ...args);
+  const mark = `${issue.key} ${pass.attempt}`;
+  if (await checkOut(deps, pass, mark)) return pass;
+
+  const before = await inRepo("rev-parse", "HEAD");
+  await ask(deps, prompt(deps, issue, rejected), false);
+  // Should Tirion commit after all, keep its changes and drop its commits.
+  await inRepo("reset", "--soft", before);
+  await inRepo("add", "--all");
+  if (!(await inRepo("status", "--porcelain"))) return fail(deps, pass, "no change made");
+  await inRepo(
+    "commit", "-m", `Fix SonarQube ${issue.rule} in ${issue.file}`, "-m", `Night-Crew-Attempt: ${mark}`,
+  );
+  return pass;
+}
+
+/** Puts a clean copy of the issue's branch in place; true if this attempt is already committed on it. */
+async function checkOut(deps: Deps, pass: Pass, mark: string): Promise<boolean> {
+  const inRepo = (...args: string[]) => git(deps.run, deps.config, ...args);
+  const branch = pass.branch!;
+  const base = `origin/${deps.config.baseBranch}`;
+  await inRepo("reset", "--hard");
+  await inRepo("clean", "--force", "-d");
+  await inRepo("fetch", "--prune", "origin");
+
+  const refs = await inRepo(
+    "for-each-ref", "--format=%(refname:short)", `refs/heads/${branch}`, `refs/remotes/origin/${branch}`,
+  );
+  // The local branch is listed first, and is ahead of the pushed one after a kill.
+  const existing = refs.split("\n")[0];
+  const marks = existing
+    ? await inRepo("log", "--format=%(trailers:key=Night-Crew-Attempt,valueonly)", `${base}..${existing}`)
+    : "";
+  const done = marks.split("\n").includes(mark);
+  // An unfinished first attempt starts again from the base branch.
+  const start = existing && (done || pass.attempt === 2) ? existing : base;
+  await inRepo("checkout", "--no-track", "-B", branch, start);
+  return done;
+}
+
+function prompt({ config }: Deps, issue: Issue, rejected: string | null): string {
+  const again = rejected ? `\nThe first attempt was rejected, so correct it: ${rejected}\n` : "";
+  return `Fix this SonarQube issue in this repository:
+${JSON.stringify(issue)}
+${again}
+Rules:
+- Fix only this issue, without changing behaviour.
+- Do not edit anything under these protected paths: ${config.protectedPaths.join(", ")}
+- Do not commit, push or switch branches. Leave the change in the working directory.
+`;
+}

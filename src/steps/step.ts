@@ -1,0 +1,58 @@
+import type { Run } from "../command.ts";
+import type { Config } from "../config.ts";
+import { closePullRequest, findPullRequest } from "../github.ts";
+import type { ShiftLog } from "../log.ts";
+import { askTirion, TirionError } from "../tirion.ts";
+import type { Pass } from "../types.ts";
+
+export type Deps = {
+  config: Config;
+  log: ShiftLog;
+  run: Run;
+  fetcher: typeof fetch;
+  now: () => Date;
+  sleep: (ms: number) => Promise<void>;
+};
+
+export const maxReason = 500;
+
+/** Logs the start and the end of a step that has work to do. */
+export async function logged(
+  deps: Deps,
+  step: string,
+  pass: Pass,
+  work: () => Promise<Pass>,
+): Promise<Pass> {
+  deps.log.append({ passId: pass.id, step, event: "start", detail: pass.issue?.key });
+  const next = await work();
+  // The key comes first: Scout reads it back to leave finished issues alone.
+  const outcome = [next.issue?.key, next.reason ?? next.prUrl].filter(Boolean).join(": ");
+  const skipped = step === "scout" ? next.skipped.map(({ key, reason }) => `; skipped ${key} (${reason})`) : [];
+  const event = next.status === "active" ? "done" : next.status;
+  deps.log.append({ passId: pass.id, step, event, detail: outcome + skipped.join("") });
+  return next;
+}
+
+export function ask(deps: Deps, prompt: string, readOnly: boolean) {
+  const { workdir: cwd, tirionTimeoutMinutes } = deps.config;
+  return askTirion(deps.run, { prompt, cwd, readOnly, timeoutMs: tirionTimeoutMinutes * 60_000 });
+}
+
+/** A failed attempt: the first goes back to the fixer, the second, or a final one, drops the issue. */
+export async function fail(deps: Deps, pass: Pass, reason: string, final = pass.attempt === 2): Promise<Pass> {
+  const short = reason.slice(0, maxReason);
+  if (!final) return { ...pass, status: "retry", reason: short };
+  const open = await findPullRequest(deps.run, deps.config, pass.branch!);
+  if (open) await closePullRequest(deps.run, deps.config, open.number, short);
+  return { ...pass, status: "dropped", reason: short };
+}
+
+/** Counts a failed Tirion run as a failed attempt. A usage limit is left to the caller. */
+export async function orFail(deps: Deps, pass: Pass, work: () => Promise<Pass>): Promise<Pass> {
+  try {
+    return await work();
+  } catch (error) {
+    if (!(error instanceof TirionError)) throw error;
+    return fail(deps, pass, error.message);
+  }
+}

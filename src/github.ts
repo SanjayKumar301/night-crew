@@ -12,9 +12,14 @@ async function gh(run: Run, config: Config, command: string, args: string[]): Pr
   return stdout;
 }
 
-export async function findPullRequest(run: Run, config: Config, branch: string): Promise<PullRequest | null> {
+export async function findPullRequest(
+  run: Run,
+  config: Config,
+  branch: string,
+  state: "open" | "closed" = "open",
+): Promise<PullRequest | null> {
   const found = await gh(run, config, "list", [
-    "--repo", config.repo, "--head", branch, "--state", "open", "--json", "number,url",
+    "--repo", config.repo, "--head", branch, "--state", state, "--json", "number,url",
   ]);
   return (JSON.parse(found) as PullRequest[])[0] ?? null;
 }
