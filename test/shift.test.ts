@@ -113,7 +113,7 @@ test("a usage limit is waited out and the same pass resumes, keeping its attempt
   assert.equal(prompts.filter(({ text }) => text.startsWith("Choose one")).length, 1);
 });
 
-test("another error is logged, cut to 500 characters, and tried again", async (t) => {
+test("another error is logged, cut to its last 500 characters, and tried again", async (t) => {
   const { deps, slept, entries } = shift(t, 0.5);
   const fetcher = deps.fetcher;
   let broken = true;
@@ -128,6 +128,55 @@ test("another error is logged, cut to 500 characters, and tried again", async (t
   assert.equal(slept[0], 5);
   assert.equal(entries("error")[0]!.detail, "x".repeat(500));
   assert.equal(entries("idle").filter(({ step }) => step === "record").length, 1);
+});
+
+test("a long error keeps what happened and the end", async (t) => {
+  const { deps, entries } = shift(t, 0.5);
+  const fetcher = deps.fetcher;
+  let broken = true;
+  deps.fetcher = async (...args) => {
+    if (!broken) return fetcher(...args);
+    broken = false;
+    throw new Error(`git push failed: ${"x".repeat(600)}the cause`);
+  };
+
+  await runShift(deps);
+
+  const detail = entries("error")[0]!.detail!;
+  assert.match(detail, /^git push failed: x+the cause$/);
+  assert.equal(detail.length, 500);
+});
+
+test("a short error without a colon is logged whole", async (t) => {
+  const { deps, entries } = shift(t, 0.5);
+  const fetcher = deps.fetcher;
+  let broken = true;
+  deps.fetcher = async (...args) => {
+    if (!broken) return fetcher(...args);
+    broken = false;
+    throw new Error("fetch failed");
+  };
+
+  await runShift(deps);
+
+  assert.equal(entries("error")[0]!.detail, "fetch failed");
+});
+
+test("a provider outage is logged as an error and the same pass resumes, keeping its attempt", async (t) => {
+  let down = true;
+  const { deps, slept, entries, prompts } = working(t, 0.5, (prompt) => {
+    if (!down || !prompt.startsWith("Fix this")) return;
+    down = false;
+    return { code: 1, stderr: "error: provider request failed: 404 Not Found: the server sent no error body" };
+  });
+
+  await runShift(deps);
+
+  assert.equal(slept[0], 5);
+  assert.match(entries("error")[0]!.detail!, /provider request failed: 404/);
+  assert.equal(entries("resumed")[0]!.detail, "fix1");
+  assert.equal(entries("passed").filter(({ step }) => step === "record").length, 1);
+  assert.equal(prompts.filter(({ text }) => text.startsWith("Choose one")).length, 1);
 });
 
 test("when time is up no retry is made, and the unfinished pass is kept", async (t) => {

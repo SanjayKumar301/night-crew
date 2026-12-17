@@ -20,11 +20,15 @@ export const maxReason = 500;
 export const withEnd = (name: string, output: string) =>
   `${name}: ${output.slice(name.length + ": ".length - maxReason)}`;
 
-/** A TirionError reads `what happened: output`. */
-export function tirionReason({ message }: TirionError): string {
+/** `what happened: output`, shortened in the output. Without such a start, only the end is kept. */
+export function shortReason(message: string): string {
   const colon = message.indexOf(": ");
+  if (colon < 0 || colon + ": ".length >= maxReason) return message.slice(-maxReason);
   return withEnd(message.slice(0, colon), message.slice(colon + 2));
 }
+
+/** A TirionError reads `what happened: output`. */
+export const tirionReason = ({ message }: TirionError) => shortReason(message);
 
 /** Whether `file` is, or is inside, one of the protected paths. */
 export const isProtected = (protectedPaths: string[], file: string) =>

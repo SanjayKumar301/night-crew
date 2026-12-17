@@ -4,7 +4,7 @@ import { loadCheckpoint } from "./checkpoint.ts";
 import type { Config } from "./config.ts";
 import { ShiftLog } from "./log.ts";
 import { writeReport } from "./report.ts";
-import type { Deps } from "./steps/step.ts";
+import { shortReason, type Deps } from "./steps/step.ts";
 import { UsageLimitError } from "./tirion.ts";
 import { runPass } from "./workflow.ts";
 
@@ -54,7 +54,7 @@ async function turn(deps: ShiftDeps, end: number): Promise<void> {
       note(deps, "waiting", "waiting for Claude limit");
       return deps.sleep(15 * minute);
     }
-    note(deps, "error", String((error as Error)?.message ?? error).slice(0, 500));
+    note(deps, "error", shortReason(String((error as Error)?.message ?? error)));
     return deps.sleep(5 * minute);
   }
   const next = Math.min(started + deps.config.minutesBetweenPasses * minute, end);

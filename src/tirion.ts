@@ -5,8 +5,19 @@ import type { Run } from "./command.ts";
 
 export class UsageLimitError extends Error {}
 export class TirionError extends Error {}
+/** The provider is down or failing: not the fix's fault, so no step counts it against the issue. */
+export class ProviderError extends Error {}
 
-const limit = /usage[ _-]?limit|rate[ _-]?limit|exit code:? 75\b/i;
+const limits = [
+  "usage limit", "usage_limit", "usage-limit", "usagelimit",
+  "rate limit", "rate_limit", "rate-limit", "ratelimit",
+  // Claude Code. The apostrophe in "You've" varies, so these start after it.
+  "hit your session limit", "hit your weekly limit", "hit your opus limit", "hit your sonnet limit",
+  "temporarily limiting requests",
+  // Tirion
+  "5-hour limit reached", "credit balance is too low", "allowance with the provider is used up",
+];
+const exit75 = /exit code:? 75\b/;
 // Tirion's "connection lost": safe to run again, so the crew waits as it does for a limit.
 const connectionLost = 75;
 
@@ -27,8 +38,12 @@ export async function askTirion(
     });
 
     if (code !== 0 || timedOut) {
-      const output = `${stderr}\n${stdout}`.trim();
-      const Failure = code === connectionLost || limit.test(output) ? UsageLimitError : TirionError;
+      const output = `${stdout}\n${stderr}`.trim();
+      // Earlier lines list Tirion's tool calls, which can quote these words from the code.
+      const end = output.slice(-2000).toLowerCase();
+      const limited = code === connectionLost || exit75.test(end) || limits.some((phrase) => end.includes(phrase));
+      const outage = end.includes("provider request failed") && !end.includes("invalid_request_error");
+      const Failure = limited ? UsageLimitError : outage ? ProviderError : TirionError;
       const reason = timedOut ? "timed out" : `failed with code ${code}`;
       throw new Failure(`tirion ${reason}: ${output}`);
     }
