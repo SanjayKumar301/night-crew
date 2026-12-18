@@ -28,7 +28,8 @@ function findTirion(): string {
 
 /** Runs Tirion as an Omega-supervised session. `command` is the program, found on PATH unless given. */
 export function createTirionWorker(sessionsFile: string, command = findTirion()) {
-  const supervisor = new SubagentSupervisor({ store: new FileSubagentSessionStore(sessionsFile) });
+  // A fixed id: Omega sweeps only its own supervisor's sessions, so a restarted crew must be the same supervisor as the one that was killed.
+  const supervisor = new SubagentSupervisor({ store: new FileSubagentSessionStore(sessionsFile), supervisorId: "night-crew" });
   const env = Object.fromEntries(
     passed.flatMap((name) => (process.env[name] === undefined ? [] : [[name, process.env[name]]])),
   ) as Record<string, string>;

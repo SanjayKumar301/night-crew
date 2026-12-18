@@ -137,6 +137,14 @@ test("no changed files is a failed attempt, then a drop", async (t) => {
   assert.equal(deps.log.read().at(-1)!.detail, `AZ1: ${reason}`);
 });
 
+test("a long explanation of no change keeps its start", async (t) => {
+  const explanation = `Leaving it: the argument is used. ${"More detail. ".repeat(80)}`;
+  const { deps } = setup(t, { tirion: () => explanation });
+  const { reason } = await fixer(pass(), deps);
+  assert.ok(reason!.startsWith("no change made: Leaving it: the argument is used."));
+  assert.ok(reason!.length <= 500);
+});
+
 test("a failed Tirion is a failed attempt, with a short reason that keeps the end", async (t) => {
   const { deps } = setup(t, { tirion: () => ({ code: 1, stderr: `${"x".repeat(900)}the cause` }) });
   const result = await fixer(pass(), deps);
