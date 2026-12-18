@@ -14,7 +14,19 @@ const entry = (time: string, step: string, event: string, detail?: string): LogE
   return { at: new Date(2026, 11, 18, hour, minute).toISOString(), passId: null, step, event, detail };
 };
 
-const night = [
+// The crew writes an entry at least every 10 minutes while it runs.
+const minutes = (time: string) => Number(time.split(":")[0]) * 60 + Number(time.split(":")[1]);
+const running = (from: string, to: string): LogEntry[] => {
+  const found: LogEntry[] = [];
+  for (let at = minutes(from); at <= minutes(to); at += 10) {
+    found.push(entry(`${Math.floor(at / 60)}:${at % 60}`, "shift", "still running"));
+  }
+  return found;
+};
+const inOrder = (entries: LogEntry[]) => entries.toSorted((a, b) => Date.parse(a.at) - Date.parse(b.at));
+
+const night = inOrder([
+  ...running("00:00", "08:00"),
   entry("00:00", "shift", "started", "me/fork, 8 hours"),
   entry("00:01", "scout", "done", "AZ1; skipped AZ9 (touches the parser (risky)); skipped AZ8 (public API)"),
   entry("00:20", "gatekeeper", "passed", "AZ1: https://github.com/me/fork/pull/1"),
@@ -31,7 +43,7 @@ const night = [
   entry("02:30", "record", "idle", "tirion failed with code 1: boom"),
   entry("03:00", "record", "idle", "no candidate issues"),
   entry("08:00", "shift", "ended"),
-];
+]);
 
 test("the report tells what was done, dropped, skipped and what went wrong", () => {
   assert.equal(buildReport(night), `8.0 hours on shift: 1 pull request to merge, 1 dropped, 2 skipped as too risky, 2 passes without an issue.
@@ -61,11 +73,10 @@ Coffee first, then the merge button.
 });
 
 test("empty sections are left out, and only record entries are counted", () => {
-  const report = buildReport([
-    entry("00:00", "shift", "started"),
+  const report = buildReport(inOrder([
+    ...running("00:00", "01:30"),
     entry("00:20", "gatekeeper", "passed", "AZ1: url"),
-    entry("01:30", "shift", "still running"),
-  ]);
+  ]));
 
   assert.match(report, /^1\.5 hours on shift: 0 pull requests to merge, 0 dropped/);
   assert.equal(report.includes("##"), false);
@@ -73,12 +84,38 @@ test("empty sections are left out, and only record entries are counted", () => {
   assert.match(report, /no end of shift/);
 });
 
+test("a long silence is not counted as time on shift and is listed once, with a restart", () => {
+  const report = buildReport(inOrder([
+    ...running("15:00", "17:30"),
+    entry("22:44", "shift", "restarted", "5 hours after the last log entry"),
+    entry("22:44", "shift", "resumed", "scout1"),
+    ...running("22:50", "23:20"),
+    entry("23:30", "shift", "error", "boom"),
+    entry("23:45", "shift", "still running"),
+  ]));
+
+  assert.match(report, /^3\.5 hours on shift \(5\.2 hours off in between\): 0 pull requests/);
+  assert.match(
+    report,
+    /- 17:30 to 22:44: no log entries for 5\.2 hours \(machine asleep or crew stopped\)\n- 22:44: stopped and restarted, 5 hours after the last log entry; picked up at scout1\n- 23:30: error: boom\n/,
+  );
+  assert.equal(report.split("no log entries").length, 2);
+});
+
+test("a silence of exactly 15 minutes is not a gap", () => {
+  const report = buildReport([entry("00:00", "shift", "started"), entry("00:15", "shift", "still running")]);
+
+  assert.match(report, /^0\.3 hours on shift: /);
+  assert.equal(report.includes("no log entries"), false);
+});
+
 test("an unfinished pass and long lists are told briefly", () => {
   const skipped = Array.from({ length: 30 }, (_, index) => `; skipped K${index} (${"long ".repeat(100)})`).join("");
-  const report = buildReport([
+  const report = buildReport(inOrder([
+    ...running("00:00", "01:00"),
     entry("00:00", "scout", "idle", `nothing chosen: all risky${skipped}`),
     entry("01:00", "shift", "ended", "an unfinished pass is kept for the next shift"),
-  ]);
+  ]));
 
   assert.match(report, /and 22 more in the log/);
   assert.match(report, /an unfinished pass is kept for the next shift/);

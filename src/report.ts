@@ -21,7 +21,9 @@ export function buildReport(entries: LogEntry[]): string {
   const idle = records.filter(({ event }) => event === "idle").length;
   const skipped = skippedIssues(entries, new Set([...merge, ...dropped].map(({ key }) => key)));
   const ended = entries.findLast(({ step, event }) => step === "shift" && event === "ended");
-  const hours = (Date.parse(entries.at(-1)!.at) - Date.parse(entries[0]!.at)) / 3_600_000;
+  const off = silences(entries);
+  const offHours = off.reduce((sum, { hours }) => sum + hours, 0);
+  const hours = (Date.parse(entries.at(-1)!.at) - Date.parse(entries[0]!.at)) / 3_600_000 - offHours;
 
   const counts = [
     `${merge.length} pull ${merge.length === 1 ? "request" : "requests"} to merge`,
@@ -30,12 +32,12 @@ export function buildReport(entries: LogEntry[]): string {
     `${idle} ${idle === 1 ? "pass" : "passes"} without an issue`,
   ];
   const parts = [
-    `${hours.toFixed(1)} hours on shift: ${counts.join(", ")}.`,
+    `${hours.toFixed(1)} hours on shift${off.length ? ` (${offHours.toFixed(1)} hours off in between)` : ""}: ${counts.join(", ")}.`,
     // Never shortened: these are what the reader has to act on.
     section("What needs you", merge.map(({ key, text }) => `Merge or reject ${text} (issue ${key})`), Infinity),
     section("Tried and dropped", dropped.map(({ key, text }) => `${key}: ${short(text)}`)),
     section("Skipped as too risky", skipped.map(([key, reason]) => `${key}: ${short(reason)}`)),
-    section("What went wrong", troubles(entries)),
+    section("What went wrong", troubles(entries, off)),
     ended?.detail ? `When time was up, ${ended.detail}.` : "",
     closing(ended !== undefined, merge.length),
   ];
@@ -85,9 +87,24 @@ const clock = (at: string) => {
 };
 
 type Trouble = { text: string; first: string; last: string; count: number };
+type Silence = { start: string; end: string; hours: number };
+
+// While the crew runs there is an entry at least every 10 minutes, so more than 15 minutes is a gap.
+const gapMinutes = 15;
+
+function silences(entries: LogEntry[]): Silence[] {
+  const found: Silence[] = [];
+  for (const [index, { at }] of entries.entries()) {
+    const start = entries[index - 1]?.at;
+    if (start === undefined) continue;
+    const hours = (Date.parse(at) - Date.parse(start)) / 3_600_000;
+    if (hours * 60 > gapMinutes) found.push({ start, end: at, hours });
+  }
+  return found;
+}
 
 /** Restarts, limits, errors and passes that failed to pick an issue; repeats in a row are told once. */
-function troubles(entries: LogEntry[]): string[] {
+function troubles(entries: LogEntry[], off: Silence[]): string[] {
   const found: Trouble[] = [];
   let restart: Trouble | undefined;
   for (const entry of entries) {
@@ -107,8 +124,18 @@ function troubles(entries: LogEntry[]): string[] {
     }
     restart = entry.event === "restarted" ? found.at(-1) : undefined;
   }
-  return found.map(({ text, first, last, count }) =>
-    count === 1 ? `${clock(first)}: ${text}` : `${clock(first)} to ${clock(last)}: ${text} (${count} times)`);
+  const lines = found.map(({ text, first, last, count }) => ({
+    first,
+    line: count === 1 ? `${clock(first)}: ${text}` : `${clock(first)} to ${clock(last)}: ${text} (${count} times)`,
+  }));
+  for (const { start, end, hours } of off) {
+    lines.push({
+      first: start,
+      line: `${clock(start)} to ${clock(end)}: no log entries for ${hours.toFixed(1)} hours (machine asleep or crew stopped)`,
+    });
+  }
+  // The sort is stable, so entries at the same time keep their order.
+  return lines.sort((a, b) => Date.parse(a.first) - Date.parse(b.first)).map(({ line }) => line);
 }
 
 function trouble({ step, event, detail = "" }: LogEntry): string | null {
