@@ -3,6 +3,7 @@ import { appendFileSync } from "node:fs";
 import { join } from "node:path";
 import type { Run } from "../src/command.ts";
 import { ShiftLog } from "../src/log.ts";
+import { CrewMemory } from "../src/memory.ts";
 import { runPass } from "../src/workflow.ts";
 import type { TirionWorker } from "../src/worker.ts";
 import { issue } from "./helpers.ts";
@@ -45,6 +46,7 @@ const pass = await runPass(
       checks: [], protectedPaths: ["test/"], minutesBetweenPasses: 30, shiftHours: 8, tirionTimeoutMinutes: 20,
     },
     log: new ShiftLog(join(dir, "log.jsonl")),
+    memory: new CrewMemory(join(dir, "memory.json")),
     run,
     worker,
     fetcher,

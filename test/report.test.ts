@@ -134,3 +134,16 @@ test("npm run report rebuilds the report next to the log", (t) => {
   assert.equal(status, 0, stderr);
   assert.equal(readFileSync(join(dir, "fork-report.md"), "utf8"), buildReport(night));
 });
+
+test("the report tells how many risky issues were remembered, once, under the counts", () => {
+  const report = buildReport([
+    entry("00:00", "shift", "started", "me/fork, 8 hours"),
+    entry("00:01", "scout", "done", "AZ1; remembered 3 risky; skipped AZ9 (the parser)"),
+    entry("00:31", "scout", "done", "AZ2; remembered 4 risky"),
+    entry("08:00", "shift", "ended"),
+  ]);
+  assert.match(report, /\n\nRemembered 4 risky issues from earlier passes and did not ask about them again\.\n\n/);
+  assert.match(report, /- AZ9: the parser/);
+  assert.equal(report.split("Remembered").length, 2);
+  assert.equal(buildReport(night).includes("Remembered"), false);
+});

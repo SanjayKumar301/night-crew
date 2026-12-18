@@ -2,6 +2,7 @@ import type { Run } from "../command.ts";
 import type { Config } from "../config.ts";
 import { closePullRequest, findPullRequest } from "../github.ts";
 import type { ShiftLog } from "../log.ts";
+import type { CrewMemory } from "../memory.ts";
 import { askTirion, TirionError } from "../tirion.ts";
 import type { Pass } from "../types.ts";
 import type { TirionWorker } from "../worker.ts";
@@ -9,6 +10,7 @@ import type { TirionWorker } from "../worker.ts";
 export type Deps = {
   config: Config;
   log: ShiftLog;
+  memory: CrewMemory;
   run: Run;
   worker: TirionWorker;
   fetcher: typeof fetch;
@@ -48,8 +50,10 @@ export async function logged(
   // The key comes first: Scout reads it back to leave finished issues alone.
   const outcome = [next.issue?.key, next.reason ?? next.prUrl].filter(Boolean).join(": ");
   const skipped = step === "scout" ? next.skipped.map(({ key, reason }) => `; skipped ${key} (${reason})`) : [];
+  // Before the skips: the report reads each of them up to the end of the entry.
+  const remembered = step === "scout" && next.remembered ? `; remembered ${next.remembered} risky` : "";
   const event = next.status === "active" ? "done" : next.status;
-  deps.log.append({ passId: pass.id, step, event, detail: outcome + skipped.join("") });
+  deps.log.append({ passId: pass.id, step, event, detail: outcome + remembered + skipped.join("") });
   return next;
 }
 

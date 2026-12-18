@@ -21,7 +21,9 @@ async function fix(deps: Deps, pass: Pass, issue: Issue, rejected: string | null
   if (await checkOut(deps, pass, mark)) return pass;
 
   const before = await inRepo("rev-parse", "HEAD");
-  const { text } = await ask(deps, prompt(deps, issue, rejected), false, `${pass.id} fixer`);
+  const notes = await deps.memory.notes();
+  const earlier = notes.findLast(({ kind, key, outcome }) => kind === "finished" && key === issue.key && outcome === "dropped");
+  const { text } = await ask(deps, prompt(deps, issue, rejected, earlier?.reason), false, `${pass.id} fixer`);
   // Should Tirion commit after all, keep its changes and drop its commits.
   await inRepo("reset", "--soft", before);
   await inRepo("add", "--all");
@@ -63,8 +65,9 @@ const commandLine = (command: string[]) => {
   return line.startsWith("'") ? `& ${line}` : line;
 };
 
-function prompt({ config }: Deps, issue: Issue, rejected: string | null): string {
-  const again = rejected ? `\nThe first attempt was rejected, so correct it: ${rejected}\n` : "";
+function prompt({ config }: Deps, issue: Issue, rejected: string | null, earlier?: string): string {
+  const before = earlier ? `\nAn earlier attempt on this issue was dropped, so avoid its mistake: ${earlier}\n` : "";
+  const again = before + (rejected ? `\nThe first attempt was rejected, so correct it: ${rejected}\n` : "");
   return `Fix this SonarQube issue in this repository:
 ${JSON.stringify(issue)}
 ${again}

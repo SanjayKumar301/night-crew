@@ -5,6 +5,7 @@ import {
   type AgentWorkflowStreamEvent,
 } from "@future-agi/omega-core";
 import { loadCheckpoint, saveCheckpoint } from "./checkpoint.ts";
+import { noteAbout } from "./memory.ts";
 import { checker } from "./steps/checker.ts";
 import { fixer } from "./steps/fixer.ts";
 import { gatekeeper } from "./steps/gatekeeper.ts";
@@ -20,13 +21,21 @@ const steps = {
   record,
 };
 
-async function record(pass: Pass, deps: Deps): Promise<Pass> {
+export async function record(pass: Pass, deps: Deps): Promise<Pass> {
   // A kill can follow the entry and come before the checkpoint: do not write it twice.
   if (!deps.log.read().some(({ passId, step }) => passId === pass.id && step === "record")) {
+    // Remembered first: a kill before the entry then writes the note again, not loses it.
+    await remember(pass, deps);
     const detail = [pass.issue?.key, pass.reason ?? pass.prUrl].filter(Boolean).join(": ");
     deps.log.append({ passId: pass.id, step: "record", event: pass.status, detail });
   }
   return pass;
+}
+
+async function remember({ issue, status, reason, prUrl }: Pass, deps: Deps): Promise<void> {
+  if (!issue || (status !== "passed" && status !== "dropped")) return;
+  const at = deps.now().toISOString();
+  await deps.memory.remember(noteAbout(issue, { kind: "finished", outcome: status, reason: reason ?? prUrl ?? "", at }));
 }
 
 const newPass = (): Pass => ({

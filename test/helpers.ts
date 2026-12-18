@@ -6,6 +6,7 @@ import type { TestContext } from "node:test";
 import { runCommand, type Run } from "../src/command.ts";
 import type { Config } from "../src/config.ts";
 import { ShiftLog } from "../src/log.ts";
+import { CrewMemory } from "../src/memory.ts";
 import type { Deps } from "../src/steps/step.ts";
 import type { Issue, Pass } from "../src/types.ts";
 import type { TirionWorker } from "../src/worker.ts";
@@ -118,6 +119,7 @@ export function setup(t: TestContext, world: World = {}) {
   const deps: Deps = {
     config,
     log: new ShiftLog(join(root, "log.jsonl"), () => new Date(time)),
+    memory: new CrewMemory(join(root, "memory.json")),
     run,
     worker,
     fetcher,

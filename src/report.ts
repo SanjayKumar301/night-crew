@@ -20,6 +20,7 @@ export function buildReport(entries: LogEntry[]): string {
   const dropped = records.filter(({ event }) => event === "dropped").map((each) => outcome(each.detail));
   const idle = records.filter(({ event }) => event === "idle").length;
   const skipped = skippedIssues(entries, new Set([...merge, ...dropped].map(({ key }) => key)));
+  const remembered = rememberedRisky(entries);
   const ended = entries.findLast(({ step, event }) => step === "shift" && event === "ended");
   const off = silences(entries);
   const offHours = off.reduce((sum, { hours }) => sum + hours, 0);
@@ -33,6 +34,7 @@ export function buildReport(entries: LogEntry[]): string {
   ];
   const parts = [
     `${hours.toFixed(1)} hours on shift${off.length ? ` (${offHours.toFixed(1)} hours off in between)` : ""}: ${counts.join(", ")}.`,
+    remembered > 0 ? `Remembered ${remembered} risky issues from earlier passes and did not ask about them again.` : "",
     // Never shortened: these are what the reader has to act on.
     section("What needs you", merge.map(({ key, text }) => `Merge or reject ${text} (issue ${key})`), Infinity),
     section("Tried and dropped", dropped.map(({ key, text }) => `${key}: ${short(text)}`)),
@@ -79,6 +81,12 @@ function skippedIssues(entries: LogEntry[], tried: Set<string>): [string, string
     }
   }
   return [...found];
+}
+
+/** Scout's entries tell "; remembered <n> risky"; the same issues come back each pass, so the most is the count. */
+function rememberedRisky(entries: LogEntry[]): number {
+  const counts = entries.map(({ step, detail = "" }) => (step === "scout" ? /; remembered (\d+) risky/.exec(detail)?.[1] : undefined));
+  return Math.max(0, ...counts.map(Number).filter(Number.isFinite));
 }
 
 const clock = (at: string) => {

@@ -4,6 +4,7 @@ import { parseArgs } from "node:util";
 import { runCommand } from "./command.ts";
 import { loadConfig } from "./config.ts";
 import { consoleLine, ShiftLog } from "./log.ts";
+import { CrewMemory } from "./memory.ts";
 import { writeReport } from "./report.ts";
 import { openShift, reportFileFor, runShift, takeLock } from "./shift.ts";
 import { createTirionWorker } from "./worker.ts";
@@ -38,6 +39,7 @@ async function start(configFile: string, given: string | undefined): Promise<voi
     await runShift({
       config: { ...config, shiftHours: shift.hours },
       log: new ShiftLog(shift.logFile, undefined, (entry) => console.log(consoleLine(entry))),
+      memory: await CrewMemory.open(join("state", `memory-${config.repo.split("/").pop()}.json`)),
       run: runCommand,
       worker,
       sweep,

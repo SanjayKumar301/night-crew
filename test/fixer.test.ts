@@ -153,3 +153,16 @@ test("a pass without an issue, or already over, is unchanged", async (t) => {
   for (const each of given) assert.equal(await fixer(each, deps), each);
   assert.equal(prompts.length, 0);
 });
+
+test("an earlier dropped attempt's reason goes into the prompt", async (t) => {
+  const { deps, prompts } = fixing(t);
+  const { key, rule, file, line, message } = pass().issue!;
+  const note = { key, rule, file, line, message, at: "2026-12-18T00:00:00.000Z" };
+  await deps.memory.remember({ ...note, kind: "finished", outcome: "passed", reason: "https://github.com/me/fork/pull/1" });
+  await deps.memory.remember({ ...note, kind: "finished", outcome: "dropped", reason: "lint failed on the parser" });
+
+  await fixer(pass(), deps);
+
+  assert.match(prompts[0]!.text, /earlier attempt.*lint failed on the parser/s);
+  assert.equal(prompts[0]!.text.includes("pull/1"), false);
+});

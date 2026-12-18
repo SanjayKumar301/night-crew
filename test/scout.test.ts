@@ -84,3 +84,48 @@ test("a pass that already has an issue, or is over, is unchanged", async (t) => 
   assert.equal(prompts.length, 0);
   assert.deepEqual(deps.log.read(), []);
 });
+
+const noteFor = (found: typeof issue, fields: Record<string, unknown> = {}) => ({
+  kind: "skipped" as const, key: found.key, rule: found.rule, file: found.file, line: found.line,
+  message: found.message, reason: "risky", at: "2026-12-18T00:00:00.000Z", ...fields,
+});
+
+test("a remembered skip is not sent to Tirion again, but a changed issue is", async (t) => {
+  const changed = { ...issues[1]!, line: 9 };
+  const found = [issues[0]!, changed, issues[2]!];
+  const { deps, prompts } = setup(t, { issues: found, tirion: choose("AZ2") });
+  await deps.memory.remember(noteFor(issues[0]!));
+  await deps.memory.remember(noteFor(issues[1]!));
+
+  const result = await scout(fresh, deps);
+
+  assert.deepEqual(result.issue, changed);
+  assert.ok(prompts[0]!.text.includes(JSON.stringify([changed, issues[2]])));
+  assert.equal(prompts[0]!.text.includes('"AZ1"'), false);
+  assert.match(prompts[0]!.text, /open its file at its line/);
+  assert.equal(deps.log.read().at(-1)!.detail, "AZ2; remembered 1 risky");
+  assert.equal(result.remembered, 1);
+});
+
+test("a finished note blocks an issue that has no branch", async (t) => {
+  const { deps, prompts } = setup(t, { issues, tirion: choose(null) });
+  await deps.memory.remember(noteFor(issues[0]!, { kind: "finished", outcome: "passed" }));
+
+  await scout(fresh, deps);
+
+  assert.equal(prompts[0]!.text.includes('"AZ1"'), false);
+  assert.ok(prompts[0]!.text.includes('"AZ2"'));
+});
+
+test("a new skip is remembered once, and the log tells how many were remembered", async (t) => {
+  const { deps } = setup(t, { issues: issues.slice(0, 3), tirion: choose(null, [{ key: "AZ2", reason: "risky" }]) });
+
+  await scout(fresh, deps);
+  const second = await scout(fresh, deps);
+
+  const notes = await deps.memory.notes();
+  assert.deepEqual(notes.map(({ key, kind, reason }) => [key, kind, reason]), [["AZ2", "skipped", "risky"]]);
+  assert.equal(second.remembered, 1);
+  assert.deepEqual(second.skipped, []);
+  assert.equal(deps.log.read().at(-1)!.detail, "nothing chosen: why; remembered 1 risky");
+});
