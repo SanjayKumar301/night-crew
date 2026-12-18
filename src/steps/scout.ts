@@ -104,17 +104,19 @@ function objectEnd(text: string, start: number): number {
 /** The last complete top-level JSON object with a "key" property: Tirion may correct itself before its final answer. */
 function lastChoice(text: string): Partial<Choice> | undefined {
   let found: Partial<Choice> | undefined;
-  for (let at = text.indexOf("{"); at !== -1; at = text.indexOf("{", at + 1)) {
+  let at = text.indexOf("{");
+  while (at !== -1) {
     const end = objectEnd(text, at);
-    if (end === -1) continue;
-    try {
-      const value: unknown = JSON.parse(text.slice(at, end + 1));
-      if (value !== null && typeof value === "object" && "key" in value) found = value;
-    } catch {
-      // Not JSON: look for an object further on.
+    if (end !== -1) {
+      try {
+        const value: unknown = JSON.parse(text.slice(at, end + 1));
+        if (value !== null && typeof value === "object" && "key" in value) found = value;
+      } catch {
+        // Not JSON: look for an object further on.
+      }
     }
-    // Never look inside: a skipped entry of a broken answer has a "key" too, and must not be taken as the choice.
-    at = end;
+    // Past a whole object, never inside it: a skipped entry of a broken answer has a "key" too, and must not be taken as the choice.
+    at = text.indexOf("{", end === -1 ? at + 1 : end + 1);
   }
   return found;
 }
