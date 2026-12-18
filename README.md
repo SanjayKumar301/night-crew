@@ -8,11 +8,11 @@ Built with [Tirion](https://github.com/tirioncode/tirion) and run on [Omega](htt
 
 ## The crew
 
-One pass handles one issue.
+One pass handles one issue, together with any other issues of the same rule in the same file: one pull request per kind of fix per file, so fixes don't clash when you merge them.
 
 | Role | Done by | What it does |
 |---|---|---|
-| Scout | Tirion, read-only | Reads the open SonarQube issues, picks a safe one and says why it skipped others |
+| Scout | Tirion, read-only | Reads the open SonarQube issues, opens the code, picks a safe one and says in a sentence why it skipped others |
 | Fixer | Tirion | Fixes that issue on its own branch |
 | Checker | plain code | Runs the project's checks and rejects changes to tests and other protected files |
 | Reviewer | Tirion, read-only, new session | Sees only the issue and the diff; rejects anything that could change behaviour |
@@ -22,11 +22,17 @@ A rejected fix goes back to the Fixer once, with the reason. After a second reje
 
 **The crew never merges.** It pushes only `night/*` branches, and only to the repo in its config file.
 
-### Where Omega and Tirion fit
+### How Night Crew uses Omega
 
-- **Omega** runs each pass as a workflow and gives us a checkpoint after every step, which we save to disk before the next step starts.
-- **Tirion** does all the AI work, called as `tirion --prompt`.
-- **SonarQube** provides the work list and has the last word on every fix.
+| Omega feature | What it does here |
+|---|---|
+| Workflow runner and checkpoints ([recipe 39](https://github.com/future-agi/omega/tree/main/examples/cookbook/39-crash-safe-workflow)) | Each pass is a workflow of the five roles. After every step the checkpoint is saved to disk, so a restart carries on from the step it was in |
+| Supervised worker sessions ([recipe 52](https://github.com/future-agi/omega/tree/main/examples/cookbook/52-supervise-cli-subagents)) | Every Tirion run is an Omega session: Omega starts it, sends the task, enforces its time limit and records it in `state/tirion-sessions.json`. Tirion gets only the settings it needs to find its sign-in, not the crew's environment. When a killed crew restarts, Omega closes the sessions it left behind, and the log says how many |
+| Memory | The crew remembers every issue it finished or judged risky, across passes and nights, in `state/memory-<project>.json`. The Scout doesn't ask Tirion about a remembered risky issue again unless SonarQube reports it differently. A Fixer retrying an issue that was dropped before is told why it was dropped |
+
+Tirion does all the AI work. SonarQube provides the work list and has the last word on every fix.
+
+Omega's `FileMemoryStore` locks its file with a symlink, which Windows refuses unless Developer Mode is on. So the memory lives in Omega's `InMemoryMemoryStore`, and after every note its exported snapshot is written to a temporary file and renamed over the memory file.
 
 ## Setup
 
@@ -83,7 +89,8 @@ Finished steps don't run again. The interrupted step does, so each step first lo
 ## What can still go wrong
 
 - "Safe" is the judgement of an AI. The checks and the review catch a lot, but read each pull request before you merge it.
-- Each fix starts from the main branch, so two pull requests that touch the same lines can conflict.
+- Each fix starts from the main branch. Same-kind fixes in one file share a pull request, but two pull requests of different kinds in one file can still conflict.
+- In a grouped fix, the Fixer may leave a related issue alone when fixing it would change behaviour. The pull request title still counts it, and the crew won't try it again; SonarQube will still list it as open.
 - On Windows, three `pg-mem` test files don't work with the Bun version we used, with or without our changes. They are left out of its checks, so a fix that breaks only those would not be noticed.
 
 ## Development
@@ -93,7 +100,7 @@ npm test
 npm run typecheck
 ```
 
-The [design](docs/design.md) and the [build plan](docs/plan.md) are in `docs/`.
+The [design](docs/design.md), the [build plan](docs/plan.md) and the [second-round plan](docs/plan-2.md) are in `docs/`.
 
 Tirion wrote the code in `src/` and `test/`. Claude Code was used for the design, the plan, code review and this README. Tirion ran on Claude Sonnet 5.5.
 
