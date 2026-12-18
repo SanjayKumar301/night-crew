@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { scout } from "../src/steps/scout.ts";
 import { UsageLimitError } from "../src/tirion.ts";
@@ -32,6 +33,30 @@ test("an invented key, no choice, a broken answer or a failed Tirion gives idle"
     assert.equal(result.issue, null);
     assert.ok(result.reason);
   }
+});
+
+test("the last JSON object of an answer with corrections is the choice", async (t) => {
+  const answer: string = JSON.parse(readFileSync(new URL("./fixtures-scout-corrections.json", import.meta.url), "utf8"));
+  const keys = ["AaKHqPwMbhSRBp0p9CYZ", "AaKHqPw-bhSRBp0p9CYc", "AaKHqPwQbhSRBp0p9CYa", "AaKHqPwQbhSRBp0p9CYb",
+    "AaKHqPutbhSRBp0p9CYX", "AaKHqPwMbhSRBp0p9CYY"];
+  const { deps } = setup(t, { issues: keys.map((key) => ({ ...issue, key })), tirion: () => answer });
+
+  const result = await scout(fresh, deps);
+
+  assert.equal(result.issue!.key, "AaKHqPwMbhSRBp0p9CYZ");
+  assert.equal(result.skipped.length, 5);
+});
+
+test("a skipped entry inside a broken last answer is never taken as the choice", async (t) => {
+  const answer = 'ok {"key": "AZ1", "reason": "safe", "skipped": []} then {"key": "AZ1", "skipped": [{"key": "AZ2", "reason": "risky"}], oops}';
+  const { deps } = setup(t, { issues, tirion: () => answer });
+  assert.equal((await scout(fresh, deps)).issue!.key, "AZ1");
+});
+
+test("a string with braces and escapes does not end an object early", async (t) => {
+  const answer = 'first {"key": "AZ2"} then {"key": "AZ1", "reason": "a } \\" { b", "skipped": []} end {';
+  const { deps } = setup(t, { issues, tirion: () => answer });
+  assert.equal((await scout(fresh, deps)).issue!.key, "AZ1");
 });
 
 test("the reason of a failed Tirion keeps the end", async (t) => {

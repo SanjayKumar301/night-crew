@@ -76,6 +76,7 @@ Before calling an issue risky, open its file at its line. Give the reason in one
 
 Answer with JSON only, in this shape:
 {"key": string|null, "reason": string, "skipped": [{"key": string, "reason": string}]}
+Answer with exactly one JSON object; if you change your mind, give only the final answer.
 Use null for "key" if none is safe. List the issues you rejected in "skipped".
 
 Issues:
@@ -84,15 +85,43 @@ ${JSON.stringify(candidates)}
 
 type Choice = { key: unknown; reason: string; skipped: Pass["skipped"] };
 
-function parse(text: string): Choice {
-  // Taking the outer braces also removes a code fence around the JSON.
-  const json = text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1);
-  let choice: Partial<Choice>;
-  try {
-    choice = Object(JSON.parse(json));
-  } catch {
-    throw new TirionError(`scout answer is not JSON: ${text}`);
+/** The end of the JSON object that starts at `start`, counting braces and skipping strings; -1 if it never closes. */
+function objectEnd(text: string, start: number): number {
+  let depth = 0;
+  let inString = false;
+  for (let at = start; at < text.length; at++) {
+    const char = text[at];
+    if (inString) {
+      if (char === "\\") at++;
+      else if (char === '"') inString = false;
+    } else if (char === '"') inString = true;
+    else if (char === "{") depth++;
+    else if (char === "}" && --depth === 0) return at;
   }
+  return -1;
+}
+
+/** The last complete top-level JSON object with a "key" property: Tirion may correct itself before its final answer. */
+function lastChoice(text: string): Partial<Choice> | undefined {
+  let found: Partial<Choice> | undefined;
+  for (let at = text.indexOf("{"); at !== -1; at = text.indexOf("{", at + 1)) {
+    const end = objectEnd(text, at);
+    if (end === -1) continue;
+    try {
+      const value: unknown = JSON.parse(text.slice(at, end + 1));
+      if (value !== null && typeof value === "object" && "key" in value) found = value;
+    } catch {
+      // Not JSON: look for an object further on.
+    }
+    // Never look inside: a skipped entry of a broken answer has a "key" too, and must not be taken as the choice.
+    at = end;
+  }
+  return found;
+}
+
+function parse(text: string): Choice {
+  const choice = lastChoice(text);
+  if (!choice) throw new TirionError(`scout answer is not JSON: ${text}`);
   const { key, reason, skipped } = choice;
   return { key: key ?? null, reason: String(reason), skipped: Array.isArray(skipped) ? skipped : [] };
 }

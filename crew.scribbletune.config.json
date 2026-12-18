@@ -1,0 +1,10 @@
+{
+  "repo": "SanjayKumar301/scribbletune",
+  "baseBranch": "master",
+  "workdir": "../scribbletune",
+  "sonarUrl": "https://sonarcloud.io",
+  "sonarProject": "SanjayKumar301_scribbletune",
+  "checks": [["node", "node_modules/typescript/bin/tsc", "--noEmit"], ["npm", "run", "lint"], ["npm", "test"]],
+  "protectedPaths": ["tests/", ".github/", "package.json", "package-lock.json"],
+  "minutesBetweenPasses": 6
+}
