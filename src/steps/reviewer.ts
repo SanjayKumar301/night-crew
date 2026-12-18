@@ -9,7 +9,7 @@ export async function reviewer(pass: Pass, deps: Deps): Promise<Pass> {
 
 async function review(pass: Pass, deps: Deps): Promise<Pass> {
   const diff = await git(deps.run, deps.config, "diff", `origin/${deps.config.baseBranch}...HEAD`);
-  const { text } = await ask(deps, prompt(pass, diff), true);
+  const { text } = await ask(deps, prompt(pass, diff), true, `${pass.id} reviewer`);
   if (text.trim().split(/\s+/)[0] === "APPROVE") return pass;
   return fail(deps, pass, `reviewer rejected: ${text}`);
 }

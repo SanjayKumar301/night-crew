@@ -6,6 +6,7 @@ import { loadConfig } from "./config.ts";
 import { consoleLine, ShiftLog } from "./log.ts";
 import { writeReport } from "./report.ts";
 import { openShift, reportFileFor, runShift, takeLock } from "./shift.ts";
+import { createTirionWorker } from "./worker.ts";
 
 const { values } = parseArgs({
   options: {
@@ -30,6 +31,7 @@ async function start(configFile: string, given: string | undefined): Promise<voi
   }
   const config = loadConfig(configFile);
   const unlock = takeLock(join("state", "lock"));
+  const { worker, sweep, dispose } = createTirionWorker(join("state", "tirion-sessions.json"));
   try {
     const shift = openShift({ state: "state", runs: "runs" }, config, hours, new Date());
     console.log(`Night Crew on ${config.repo}, logging to ${shift.logFile}`);
@@ -37,6 +39,8 @@ async function start(configFile: string, given: string | undefined): Promise<voi
       config: { ...config, shiftHours: shift.hours },
       log: new ShiftLog(shift.logFile, undefined, (entry) => console.log(consoleLine(entry))),
       run: runCommand,
+      worker,
+      sweep,
       fetcher: fetch,
       now: () => new Date(),
       sleep: (ms) => sleep(ms),
@@ -50,6 +54,7 @@ async function start(configFile: string, given: string | undefined): Promise<voi
     shift.close();
     console.log(`Shift over. Report: ${shift.reportFile}`);
   } finally {
+    dispose();
     unlock();
   }
 }

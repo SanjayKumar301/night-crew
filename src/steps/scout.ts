@@ -20,7 +20,7 @@ async function pick(pass: Pass, deps: Deps): Promise<Pass> {
   if (candidates.length === 0) return idle(pass, "no candidate issues");
 
   try {
-    const { text } = await ask(deps, prompt(candidates), true);
+    const { text } = await ask(deps, prompt(candidates), true, `${pass.id} scout`);
     const { key, reason, skipped } = parse(text);
     const known = new Set(issues.map((issue) => issue.key));
     const found = { ...pass, skipped: skipped.filter((each) => known.has(each?.key)) };

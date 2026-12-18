@@ -11,6 +11,8 @@ import { runPass } from "./workflow.ts";
 export type ShiftDeps = Deps & {
   checkpointFile: string;
   reportFile: string;
+  /** Closes the Tirion sessions a killed crew left running; returns how many. */
+  sweep: () => Promise<number>;
   /** Runs `task` every `ms` until the returned function is called. */
   every: (ms: number, task: () => void) => () => void;
 };
@@ -31,6 +33,8 @@ export async function runShift(deps: ShiftDeps): Promise<void> {
     note(deps, "started", `${config.repo}, ${config.shiftHours} hours`);
   }
   const end = Date.parse(log.read()[0]!.at) + config.shiftHours * 60 * minute;
+  const swept = await deps.sweep();
+  if (swept > 0) note(deps, "swept", `${swept} stale Tirion sessions`);
 
   const stop = every(10 * minute, () => note(deps, "still running"));
   try {

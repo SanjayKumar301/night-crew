@@ -1,6 +1,6 @@
 import { git } from "../git.ts";
 import type { Issue, Pass } from "../types.ts";
-import { ask, fail, logged, orFail, type Deps } from "./step.ts";
+import { ask, fail, logged, orFail, shortReason, type Deps } from "./step.ts";
 
 export async function fixer(pass: Pass, deps: Deps): Promise<Pass> {
   const { issue, status } = pass;
@@ -21,11 +21,11 @@ async function fix(deps: Deps, pass: Pass, issue: Issue, rejected: string | null
   if (await checkOut(deps, pass, mark)) return pass;
 
   const before = await inRepo("rev-parse", "HEAD");
-  await ask(deps, prompt(deps, issue, rejected), false);
+  const { text } = await ask(deps, prompt(deps, issue, rejected), false, `${pass.id} fixer`);
   // Should Tirion commit after all, keep its changes and drop its commits.
   await inRepo("reset", "--soft", before);
   await inRepo("add", "--all");
-  if (!(await inRepo("status", "--porcelain"))) return fail(deps, pass, "no change made");
+  if (!(await inRepo("status", "--porcelain"))) return fail(deps, pass, shortReason(`no change made: ${text}`));
   await inRepo(
     "commit", "-m", `Fix SonarQube ${issue.rule} in ${issue.file}`, "-m", `Night-Crew-Attempt: ${mark}`,
   );

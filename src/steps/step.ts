@@ -4,11 +4,13 @@ import { closePullRequest, findPullRequest } from "../github.ts";
 import type { ShiftLog } from "../log.ts";
 import { askTirion, TirionError } from "../tirion.ts";
 import type { Pass } from "../types.ts";
+import type { TirionWorker } from "../worker.ts";
 
 export type Deps = {
   config: Config;
   log: ShiftLog;
   run: Run;
+  worker: TirionWorker;
   fetcher: typeof fetch;
   now: () => Date;
   sleep: (ms: number) => Promise<void>;
@@ -51,9 +53,10 @@ export async function logged(
   return next;
 }
 
-export function ask(deps: Deps, prompt: string, readOnly: boolean) {
+/** `label` is `<passId> <step>`: it names the supervised session. */
+export function ask(deps: Deps, prompt: string, readOnly: boolean, label: string) {
   const { workdir: cwd, tirionTimeoutMinutes } = deps.config;
-  return askTirion(deps.run, { prompt, cwd, readOnly, timeoutMs: tirionTimeoutMinutes * 60_000 });
+  return askTirion(deps.worker, { prompt, cwd, readOnly, timeoutMs: tirionTimeoutMinutes * 60_000, label });
 }
 
 /** A failed attempt: the first goes back to the fixer, the second, or a final one, drops the issue. */

@@ -31,6 +31,7 @@ function shift(t: TestContext, hours: number, world: World = { issues: [] }) {
       reportSeen.push(existsSync(deps.reportFile));
       pass(ms);
     },
+    sweep: async () => 0,
     checkpointFile: join(root, "state", "checkpoint.json"),
     reportFile: join(root, "report.md"),
     every: (ms, task) => {

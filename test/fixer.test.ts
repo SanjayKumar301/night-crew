@@ -116,12 +116,13 @@ test("a commit made by Tirion is replaced by the crew's own", async (t) => {
 });
 
 test("no changed files is a failed attempt, then a drop", async (t) => {
-  const { deps } = setup(t);
+  const { deps } = setup(t, { tirion: () => "Nothing to fix here." });
+  const reason = "no change made: Nothing to fix here.";
   const first = await fixer(pass(), deps);
-  assert.deepEqual(first, onBranch({ status: "retry", reason: "no change made" }));
+  assert.deepEqual(first, onBranch({ status: "retry", reason }));
   const second = await fixer(first, deps);
-  assert.deepEqual(second, onBranch({ status: "dropped", attempt: 2, reason: "no change made" }));
-  assert.equal(deps.log.read().at(-1)!.detail, "AZ1: no change made");
+  assert.deepEqual(second, onBranch({ status: "dropped", attempt: 2, reason }));
+  assert.equal(deps.log.read().at(-1)!.detail, `AZ1: ${reason}`);
 });
 
 test("a failed Tirion is a failed attempt, with a short reason that keeps the end", async (t) => {
@@ -138,7 +139,7 @@ test("a final drop closes the pull request of the first attempt", async (t) => {
   pulls.push({ number: 1, url: "u", head: "night/AZ1", state: "open" });
   await fixer(onBranch({ status: "retry", reason: "gate failed" }), deps);
   assert.equal(pulls[0]!.state, "closed");
-  assert.equal(pulls[0]!.comment, "no change made");
+  assert.equal(pulls[0]!.comment, "no change made: ");
 });
 
 test("a usage limit is not caught and keeps the attempt", async (t) => {

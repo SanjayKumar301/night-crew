@@ -1,7 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import type { Run } from "./command.ts";
+import type { TirionWorker } from "./worker.ts";
 
 export class UsageLimitError extends Error {}
 export class TirionError extends Error {}
@@ -22,35 +19,26 @@ const exit75 = /exit code:? 75\b/;
 const connectionLost = 75;
 
 export async function askTirion(
-  run: Run,
-  request: { prompt: string; cwd: string; readOnly: boolean; timeoutMs: number },
+  worker: TirionWorker,
+  request: { prompt: string; cwd: string; readOnly: boolean; timeoutMs: number; label: string },
 ): Promise<{ text: string; sessionId: string | null }> {
-  // A file keeps long prompts clear of the command line's length limit.
-  const dir = mkdtempSync(join(tmpdir(), "night-crew-prompt-"));
-  try {
-    const file = join(dir, "prompt.md");
-    writeFileSync(file, request.prompt);
-    const args = ["--prompt", `@${file}`, "--format", "result-json"];
-    if (request.readOnly) args.push("--mode", "ask");
-    const { code, stdout, stderr, timedOut } = await run("tirion", args, {
-      cwd: request.cwd,
-      timeoutMs: request.timeoutMs,
-    });
+  const { prompt, cwd, timeoutMs, label } = request;
+  const args = ["--format", "result-json"];
+  if (request.readOnly) args.push("--mode", "ask");
+  // The worker sends the prompt on stdin, which keeps it clear of the command line's length limit.
+  const { code, stdout, stderr, timedOut } = await worker({ prompt, cwd, args, timeoutMs, label });
 
-    if (code !== 0 || timedOut) {
-      const output = `${stdout}\n${stderr}`.trim();
-      // Earlier lines list Tirion's tool calls, which can quote these words from the code.
-      const end = output.slice(-2000).toLowerCase();
-      const limited = code === connectionLost || exit75.test(end) || limits.some((phrase) => end.includes(phrase));
-      const outage = end.includes("provider request failed") && !end.includes("invalid_request_error");
-      const Failure = limited ? UsageLimitError : outage ? ProviderError : TirionError;
-      const reason = timedOut ? "timed out" : `failed with code ${code}`;
-      throw new Failure(`tirion ${reason}: ${output}`);
-    }
-    return answer(stdout);
-  } finally {
-    rmSync(dir, { recursive: true, force: true });
+  if (code !== 0 || timedOut) {
+    const output = `${stdout}\n${stderr}`.trim();
+    // Earlier lines list Tirion's tool calls, which can quote these words from the code.
+    const end = output.slice(-2000).toLowerCase();
+    const limited = code === connectionLost || exit75.test(end) || limits.some((phrase) => end.includes(phrase));
+    const outage = end.includes("provider request failed") && !end.includes("invalid_request_error");
+    const Failure = limited ? UsageLimitError : outage ? ProviderError : TirionError;
+    const reason = timedOut ? "timed out" : `failed with code ${code}`;
+    throw new Failure(`tirion ${reason}: ${output}`);
   }
+  return answer(stdout);
 }
 
 function answer(stdout: string): { text: string; sessionId: string | null } {

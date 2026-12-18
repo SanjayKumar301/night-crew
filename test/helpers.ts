@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import type { TestContext } from "node:test";
@@ -8,6 +8,7 @@ import type { Config } from "../src/config.ts";
 import { ShiftLog } from "../src/log.ts";
 import type { Deps } from "../src/steps/step.ts";
 import type { Issue, Pass } from "../src/types.ts";
+import type { TirionWorker } from "../src/worker.ts";
 
 export const issue: Issue = {
   key: "AZ1", rule: "typescript:S1", severity: "MAJOR", message: "Remove this", file: "src/a.ts", line: 1,
@@ -56,7 +57,7 @@ export function setup(t: TestContext, world: World = {}) {
   git("commit", "-m", "Start");
   git("push", "origin", "HEAD:main");
 
-  const prompts: { text: string; args: string[] }[] = [];
+  const prompts: { text: string; args: string[]; label: string }[] = [];
   const checks: string[][] = [];
   const pulls: { number: number; url: string; head: string; state: "open" | "closed"; comment?: string }[] = [];
   const gates = [...(world.gates ?? ["OK"])];
@@ -84,13 +85,13 @@ export function setup(t: TestContext, world: World = {}) {
   const run: Run = async (command, args, options) => {
     if (command === "git") return runCommand(command, args, options);
     if (command === "gh") return gh(args);
-    if (command !== "tirion") {
-      checks.push([command, ...args]);
-      return { ...ok(), ...world.check?.([command, ...args]) };
-    }
-    const text = readFileSync(args[args.indexOf("--prompt") + 1]!.slice(1), "utf8");
-    prompts.push({ text, args });
-    const answer = world.tirion?.(text) ?? "";
+    checks.push([command, ...args]);
+    return { ...ok(), ...world.check?.([command, ...args]) };
+  };
+
+  const worker: TirionWorker = async ({ prompt, args, label }) => {
+    prompts.push({ text: prompt, args, label });
+    const answer = world.tirion?.(prompt) ?? "";
     return typeof answer === "string" ? ok(JSON.stringify({ final_text: answer })) : { ...ok(), ...answer };
   };
 
@@ -118,6 +119,7 @@ export function setup(t: TestContext, world: World = {}) {
     config,
     log: new ShiftLog(join(root, "log.jsonl"), () => new Date(time)),
     run,
+    worker,
     fetcher,
     now: () => new Date(time),
     sleep: async (ms) => {
