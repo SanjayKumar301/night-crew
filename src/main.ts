@@ -1,4 +1,4 @@
-import { join } from "node:path";
+import { isAbsolute, join, relative, resolve } from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { parseArgs } from "node:util";
 import { runCommand } from "./command.ts";
@@ -18,11 +18,22 @@ const { values } = parseArgs({
 });
 
 if (values.report) {
-  const file = reportFileFor(values.report);
-  writeReport(new ShiftLog(values.report), file);
+  const logFile = insideCrewFolder("--report", values.report);
+  const file = reportFileFor(logFile);
+  writeReport(new ShiftLog(logFile), file);
   console.log(`Report written to ${file}`);
 } else {
-  await start(values.config, values.hours);
+  await start(insideCrewFolder("--config", values.config), values.hours);
+}
+
+/** A path given on the command line, resolved against the crew folder; one that lands outside it is refused. */
+function insideCrewFolder(option: string, given: string): string {
+  const path = resolve(given);
+  const fromCrew = relative(process.cwd(), path);
+  if (fromCrew.startsWith("..") || isAbsolute(fromCrew)) {
+    throw new Error(`${option} ${given} is outside the crew folder ${process.cwd()}`);
+  }
+  return path;
 }
 
 async function start(configFile: string, given: string | undefined): Promise<void> {
