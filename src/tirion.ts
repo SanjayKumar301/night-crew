@@ -21,7 +21,7 @@ const connectionLost = 75;
 export async function askTirion(
   worker: TirionWorker,
   request: { prompt: string; cwd: string; readOnly: boolean; timeoutMs: number; label: string },
-): Promise<{ text: string; sessionId: string | null }> {
+): Promise<Answer> {
   const { prompt, cwd, timeoutMs, label } = request;
   const args = ["--format", "result-json"];
   if (request.readOnly) args.push("--mode", "ask");
@@ -35,13 +35,36 @@ export async function askTirion(
     const limited = code === connectionLost || exit75.test(end) || limits.some((phrase) => end.includes(phrase));
     const outage = end.includes("provider request failed") && !end.includes("invalid_request_error");
     const Failure = limited ? UsageLimitError : outage ? ProviderError : TirionError;
-    const reason = timedOut ? "timed out" : `failed with code ${code}`;
-    throw new Failure(`tirion ${reason}: ${output}`);
+    if (Failure === TirionError && code === 1 && !timedOut) {
+      const partial = incomplete(stdout);
+      if (partial) return partial;
+    }
+    throw new Failure(failureMessage({ code, stdout, stderr, timedOut }));
   }
   return answer(stdout);
 }
 
-function answer(stdout: string): { text: string; sessionId: string | null } {
+export type Answer = { text: string; sessionId: string | null; incomplete?: boolean };
+
+/** What a failed run reads as: `tirion failed with code 1: output`. */
+export function failureMessage({ code, stdout, stderr, timedOut }: { code: number | null; stdout: string; stderr: string; timedOut: boolean }) {
+  return `tirion ${timedOut ? "timed out" : `failed with code ${code}`}: ${`${stdout}\n${stderr}`.trim()}`;
+}
+
+/** Tirion's own verification failed, but it did finish: its answer is still there. */
+function incomplete(stdout: string): Answer | null {
+  let result: unknown;
+  try {
+    result = JSON.parse(stdout);
+  } catch {
+    return null;
+  }
+  const { final_text: text, session_id: sessionId, outcome } = Object(result);
+  if (typeof text !== "string" || Object(outcome).status !== "incomplete") return null;
+  return { text, sessionId: typeof sessionId === "string" ? sessionId : null, incomplete: true };
+}
+
+function answer(stdout: string): Answer {
   let result: Record<string, unknown>;
   try {
     result = Object(JSON.parse(stdout));
@@ -50,5 +73,5 @@ function answer(stdout: string): { text: string; sessionId: string | null } {
   }
   const { final_text: text, session_id: sessionId } = result;
   if (typeof text !== "string") throw new TirionError(`tirion returned no final_text: ${stdout}`);
-  return { text, sessionId: typeof sessionId === "string" ? sessionId : null };
+  return { text, sessionId: typeof sessionId === "string" ? sessionId : null, incomplete: false };
 }

@@ -48,6 +48,15 @@ test("a failed Tirion is a failed attempt, but a usage limit is not caught", asy
   await assert.rejects(reviewer(onBranch(), limited.deps), UsageLimitError);
 });
 
+test("an incomplete run is a failed attempt for the reviewer", async (t) => {
+  const stdout = JSON.stringify({ final_text: "APPROVE", outcome: { status: "incomplete" } });
+  const { deps, branchWith } = setup(t, { tirion: () => ({ code: 1, stdout, stderr: "stopped early" }) });
+  branchWith("src/a.ts", "fixed\n");
+  const result = await reviewer(onBranch(), deps);
+  assert.equal(result.status, "retry");
+  assert.match(result.reason!, /^tirion failed with code 1: /);
+});
+
 test("a pass that does not need review is unchanged", async (t) => {
   const { deps, prompts } = setup(t);
   for (const given of [pass(), onBranch({ status: "retry" }), onBranch({ status: "passed" })]) {

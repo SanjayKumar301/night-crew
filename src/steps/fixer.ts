@@ -23,7 +23,7 @@ async function fix(deps: Deps, pass: Pass, issue: Issue, rejected: string | null
   const before = await inRepo("rev-parse", "HEAD");
   const notes = await deps.memory.notes();
   const earlier = notes.findLast(({ kind, key, outcome }) => kind === "finished" && key === issue.key && outcome === "dropped");
-  const { text } = await ask(deps, prompt(deps, issue, pass.related, rejected, earlier?.reason), false, `${pass.id} fixer`);
+  const { text } = await ask(deps, prompt(deps, issue, pass.related, rejected, earlier?.reason), false, `${pass.id} fixer`, true);
   // Should Tirion commit after all, keep its changes and drop its commits.
   await inRepo("reset", "--soft", before);
   await inRepo("add", "--all");
@@ -77,6 +77,7 @@ ${others}${again}
 Rules:
 - Fix only ${related.length > 0 ? "these issues" : "this issue"}, without changing behaviour.
 - Do not edit anything under these protected paths: ${config.protectedPaths.join(", ")}
+- Run the check commands below exactly as written, without adding files or options.
 - Do not commit, push or switch branches. Leave the change in the working directory.
 
 To verify the change, run only these commands:

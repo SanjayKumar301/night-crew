@@ -3,7 +3,7 @@ import type { Config } from "../config.ts";
 import { closePullRequest, findPullRequest } from "../github.ts";
 import type { ShiftLog } from "../log.ts";
 import type { CrewMemory } from "../memory.ts";
-import { askTirion, TirionError } from "../tirion.ts";
+import { askTirion, failureMessage, TirionError } from "../tirion.ts";
 import type { Pass } from "../types.ts";
 import type { TirionWorker } from "../worker.ts";
 
@@ -65,9 +65,14 @@ export async function logged(
 }
 
 /** `label` is `<passId> <step>`: it names the supervised session. */
-export function ask(deps: Deps, prompt: string, readOnly: boolean, label: string) {
+export async function ask(deps: Deps, prompt: string, readOnly: boolean, label: string, acceptIncomplete = false) {
   const { workdir: cwd, tirionTimeoutMinutes } = deps.config;
-  return askTirion(deps.worker, { prompt, cwd, readOnly, timeoutMs: tirionTimeoutMinutes * 60_000, label });
+  let last: Awaited<ReturnType<TirionWorker>> | undefined;
+  const worker: TirionWorker = async (call) => (last = await deps.worker(call));
+  const answer = await askTirion(worker, { prompt, cwd, readOnly, timeoutMs: tirionTimeoutMinutes * 60_000, label });
+  // Only the Fixer may go on with an answer that Tirion's own verification did not pass.
+  if (answer.incomplete && !acceptIncomplete) throw new TirionError(failureMessage(last!));
+  return answer;
 }
 
 /** A failed attempt: the first goes back to the fixer, the second, or a final one, drops the issue. */

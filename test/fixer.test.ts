@@ -146,6 +146,34 @@ test("a failed Tirion is a failed attempt, with a short reason that keeps the en
   assert.equal(result.reason!.length, 500);
 });
 
+const incomplete = (text: string) => ({
+  code: 1, stderr: "stopped early ... Completion recovery stopped",
+  stdout: JSON.stringify({ final_text: text, outcome: { status: "incomplete" } }),
+});
+
+test("an incomplete run with a change is committed like any other", async (t) => {
+  const repo = setup(t, { tirion: () => { repo.write("src/a.ts", "fixed\n"); return incomplete("fixed"); } });
+  const result = await fixer(pass(), repo.deps);
+  assert.deepEqual(result, onBranch());
+  assert.equal(repo.git("diff", "--name-only", "origin/main...HEAD"), "src/a.ts");
+});
+
+test("an incomplete run without a change is a failed attempt", async (t) => {
+  const { deps } = setup(t, { tirion: () => incomplete("lint still fails") });
+  assert.deepEqual(await fixer(pass(), deps), onBranch({ status: "retry", reason: "no change made: lint still fails" }));
+});
+
+test("the prompt says to run the checks exactly as written", async (t) => {
+  const { deps, prompts } = fixing(t);
+  await fixer(pass(), deps);
+  assert.match(prompts[0]!.text, /exactly as written, without adding files or options/);
+});
+
+test("a limit message in an incomplete run is a usage limit", async (t) => {
+  const { deps } = setup(t, { tirion: () => ({ ...incomplete("x"), stderr: "You've hit your session limit" }) });
+  await assert.rejects(fixer(pass(), deps), UsageLimitError);
+});
+
 test("a final drop closes the pull request of the first attempt", async (t) => {
   const { deps, pulls } = setup(t);
   pulls.push({ number: 1, url: "u", head: "night/AZ1", state: "open" });

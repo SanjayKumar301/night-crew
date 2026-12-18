@@ -33,9 +33,9 @@ test("a read-only request asks in ask mode", async () => {
 });
 
 test("the final text and session id come from the JSON", async () => {
-  assert.deepEqual(await askTirion(fakeWorker().worker, request), { text: "done", sessionId: "s1" });
+  assert.deepEqual(await askTirion(fakeWorker().worker, request), { text: "done", sessionId: "s1", incomplete: false });
   const { worker } = fakeWorker({ stdout: JSON.stringify({ final_text: "done" }) });
-  assert.deepEqual(await askTirion(worker, request), { text: "done", sessionId: null });
+  assert.deepEqual(await askTirion(worker, request), { text: "done", sessionId: null, incomplete: false });
 });
 
 test("a usage limit, rate limit or exit code 75 throws UsageLimitError", async () => {
@@ -117,6 +117,37 @@ test("other failures throw TirionError", async () => {
   for (const result of failures) {
     await assert.rejects(askTirion(fakeWorker(result).worker, request), TirionError, JSON.stringify(result));
   }
+});
+
+const incompleteOutput = (final_text: string, status = "incomplete") =>
+  JSON.stringify({ final_text, session_id: "s1", outcome: { status } });
+
+test("an incomplete run that failed with code 1 returns its answer", async () => {
+  const stdout = incompleteOutput("fixed it");
+  const stderr = "stopped early ... Completion recovery stopped: the check still fails";
+  assert.deepEqual(
+    await askTirion(fakeWorker({ code: 1, stdout, stderr }).worker, request),
+    { text: "fixed it", sessionId: "s1", incomplete: true },
+  );
+});
+
+test("other failed runs with a result still throw", async () => {
+  const failures: Partial<Result>[] = [
+    { code: 2, stdout: incompleteOutput("x") },
+    { code: 1, stdout: incompleteOutput("x", "failed") },
+    { code: 1, stdout: JSON.stringify({ final_text: "x" }) },
+    { code: 1, stdout: JSON.stringify({ outcome: { status: "incomplete" } }) },
+    { code: 1, timedOut: true, stdout: incompleteOutput("x") },
+    { code: 1, stdout: "not JSON" },
+  ];
+  for (const result of failures) {
+    await assert.rejects(askTirion(fakeWorker(result).worker, request), TirionError, JSON.stringify(result));
+  }
+});
+
+test("a limit message in an incomplete run is still a UsageLimitError", async () => {
+  const stdout = incompleteOutput("x");
+  await assert.rejects(askTirion(fakeWorker({ code: 1, stdout, stderr: "You've hit your session limit" }).worker, request), UsageLimitError);
 });
 
 test("a successful answer about rate limits is not an error", async () => {
