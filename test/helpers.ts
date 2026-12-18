@@ -15,8 +15,11 @@ export const issue: Issue = {
   key: "AZ1", rule: "typescript:S1", severity: "MAJOR", message: "Remove this", file: "src/a.ts", line: 1,
 };
 
+/** The same rule and file as `issue`, so Scout groups it with that one. */
+export const sibling = (key: string, line: number): Issue => ({ ...issue, key, line });
+
 export const pass = (fields: Partial<Pass> = {}): Pass => ({
-  id: "p1", status: "active", attempt: 1, issue, skipped: [], branch: null, reason: null, prNumber: null, prUrl: null,
+  id: "p1", status: "active", attempt: 1, issue, skipped: [], related: [], branch: null, reason: null, prNumber: null, prUrl: null,
   ...fields,
 });
 

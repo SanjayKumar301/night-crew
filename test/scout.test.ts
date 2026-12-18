@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import { scout } from "../src/steps/scout.ts";
 import { UsageLimitError } from "../src/tirion.ts";
-import { issue, pass, setup } from "./helpers.ts";
+import { issue, pass, setup, sibling } from "./helpers.ts";
 
 const fresh = pass({ issue: null });
 const choose = (key: string | null, skipped: unknown[] = []) => () => JSON.stringify({ key, reason: "why", skipped });
@@ -14,12 +14,12 @@ test("the chosen issue is taken, and only real skipped keys are kept", async (t)
 
   const result = await scout(fresh, deps);
 
-  assert.deepEqual(result, { ...fresh, issue: issues[0], skipped: [{ key: "AZ2", reason: "risky" }] });
+  assert.deepEqual(result, { ...fresh, issue: issues[0], skipped: [{ key: "AZ2", reason: "risky" }], related: issues.slice(2) });
   assert.deepEqual(prompts[0]!.args.slice(-2), ["--mode", "ask"]);
   assert.ok(prompts[0]!.text.includes(JSON.stringify(issues)));
   assert.deepEqual(deps.log.read().map(({ step, event, detail }) => [step, event, detail]), [
     ["scout", "start", undefined],
-    ["scout", "done", "AZ1; skipped AZ2 (risky)"],
+    ["scout", "done", "AZ1; related AZ3, AZ4, AZ5, AZ6; skipped AZ2 (risky)"],
   ]);
 });
 
@@ -100,10 +100,11 @@ test("a remembered skip is not sent to Tirion again, but a changed issue is", as
   const result = await scout(fresh, deps);
 
   assert.deepEqual(result.issue, changed);
+  assert.deepEqual(result.related, [issues[2]]);
   assert.ok(prompts[0]!.text.includes(JSON.stringify([changed, issues[2]])));
   assert.equal(prompts[0]!.text.includes('"AZ1"'), false);
   assert.match(prompts[0]!.text, /open its file at its line/);
-  assert.equal(deps.log.read().at(-1)!.detail, "AZ2; remembered 1 risky");
+  assert.equal(deps.log.read().at(-1)!.detail, "AZ2; remembered 1 risky; related AZ3");
   assert.equal(result.remembered, 1);
 });
 
@@ -115,6 +116,27 @@ test("a finished note blocks an issue that has no branch", async (t) => {
 
   assert.equal(prompts[0]!.text.includes('"AZ1"'), false);
   assert.ok(prompts[0]!.text.includes('"AZ2"'));
+});
+
+test("issues with the same rule and file come along, in line order, and are logged", async (t) => {
+  const other = { ...issue, key: "OTHER", rule: "typescript:S2" };
+  const elsewhere = { ...issue, key: "FILE", file: "src/b.ts" };
+  const found = [sibling("AZ1", 5), sibling("AZ3", 30), other, elsewhere, sibling("AZ2", 10), sibling("AZ4", 20)];
+  const { deps } = setup(t, { issues: found, tirion: choose("AZ1", [{ key: "AZ4", reason: "risky" }]) });
+  await deps.memory.remember(noteFor(sibling("AZ3", 30)));
+
+  const result = await scout(fresh, deps);
+
+  assert.equal(result.issue!.key, "AZ1");
+  assert.deepEqual(result.related.map(({ key }) => key), ["AZ2"]);
+  assert.equal(deps.log.read().at(-1)!.detail, "AZ1; remembered 1 risky; related AZ2; skipped AZ4 (risky)");
+});
+
+test("at most nine issues come along", async (t) => {
+  const found = Array.from({ length: 12 }, (_, index) => sibling(`S${index}`, index + 1));
+  const { deps } = setup(t, { issues: found, tirion: choose("S0") });
+  const result = await scout(fresh, deps);
+  assert.deepEqual(result.related.map(({ key }) => key), found.slice(1, 10).map(({ key }) => key));
 });
 
 test("a new skip is remembered once, and the log tells how many were remembered", async (t) => {

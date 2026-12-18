@@ -9,7 +9,7 @@ import { fileURLToPath } from "node:url";
 import { loadCheckpoint, saveCheckpoint } from "../src/checkpoint.ts";
 import { UsageLimitError } from "../src/tirion.ts";
 import { runPass } from "../src/workflow.ts";
-import { issue, setup, type World } from "./helpers.ts";
+import { issue, setup, sibling, type World } from "./helpers.ts";
 
 const script = fileURLToPath(new URL("crash-pass.ts", import.meta.url));
 
@@ -85,6 +85,40 @@ test("a pass runs every step once, records it and deletes the checkpoint", async
     { passId: result.id, event: "passed", detail: `AZ1: ${result.prUrl}` },
   ]);
   assert.equal(existsSync(file), false);
+});
+
+test("three issues of one rule in one file make one pass, one pull request, three finished notes", async (t) => {
+  const found = [issue, sibling("AZ2", 2), sibling("AZ3", 3), { ...issue, key: "AZ4", file: "src/b.ts" }];
+  const { deps, file, called, pulls, prompts } = crew(t, { issues: found });
+
+  const result = await runPass(deps, file);
+
+  assert.equal(result.status, "passed");
+  assert.deepEqual(result.related.map(({ key }) => key), ["AZ2", "AZ3"]);
+  assert.equal(pulls.length, 1);
+  assert.equal(called("Fix this"), 1);
+  assert.ok(prompts.every(({ text }) => !text.startsWith("Fix this") || text.includes('"AZ3"')));
+  assert.deepEqual((await deps.memory.notes()).map(({ key, kind }) => [key, kind]), [
+    ["AZ1", "finished"], ["AZ2", "finished"], ["AZ3", "finished"],
+  ]);
+  assert.equal(deps.log.read().findLast(({ step }) => step === "record")!.detail, `AZ1: ${result.prUrl} (+2 related)`);
+});
+
+test("a checkpoint from before related existed still resumes", async (t) => {
+  let limited = true;
+  const { deps, file } = crew(t, {}, (prompt) =>
+    limited && prompt.startsWith("Fix this") ? { code: 1, stdout: "", stderr: "usage limit reached" } : undefined);
+  await assert.rejects(runPass(deps, file), UsageLimitError);
+  const saved = readFileSync(file, "utf8");
+  assert.ok(saved.includes('"related"'));
+  writeFileSync(file, JSON.stringify(JSON.parse(saved), (key, value: unknown) => (key === "related" ? undefined : value)));
+  assert.equal(readFileSync(file, "utf8").includes('"related"'), false);
+  limited = false;
+
+  const result = await runPass(deps, file);
+
+  assert.equal(result.status, "passed");
+  assert.deepEqual(result.related, []);
 });
 
 test("a rejected first fix goes back to the fixer once", async (t) => {

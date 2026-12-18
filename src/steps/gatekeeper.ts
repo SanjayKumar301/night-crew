@@ -2,7 +2,7 @@ import { git } from "../git.ts";
 import { findPullRequest, openPullRequest } from "../github.ts";
 import { pullRequestGate } from "../sonar.ts";
 import type { Pass } from "../types.ts";
-import { fail, logged, type Deps } from "./step.ts";
+import { fail, fixTitle, logged, type Deps } from "./step.ts";
 
 const pollMs = 30_000;
 const waitMs = 20 * 60_000;
@@ -43,11 +43,14 @@ async function awaitGate({ fetcher, config, now, sleep }: Deps, number: number, 
   return result;
 }
 
-function describe({ branch, issue }: Pass) {
-  const { key, rule, file, message } = issue!;
+function describe(pass: Pass) {
+  const { key, message } = pass.issue!;
+  const fixes = pass.related.length > 0
+    ? `Fixes SonarQube issues:\n${[pass.issue!, ...pass.related].map((each) => `- ${each.key}: ${each.message}`).join("\n")}`
+    : `Fixes SonarQube issue ${key}: ${message}`;
   return {
-    branch: branch!,
-    title: `Fix SonarQube ${rule} in ${file}`,
-    body: `Fixes SonarQube issue ${key}: ${message}\n\nMade by Night Crew. Merging is up to you.`,
+    branch: pass.branch!,
+    title: fixTitle(pass),
+    body: `${fixes}\n\nMade by Night Crew. Merging is up to you.`,
   };
 }

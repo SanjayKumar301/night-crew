@@ -36,8 +36,8 @@ export function buildReport(entries: LogEntry[]): string {
     `${hours.toFixed(1)} hours on shift${off.length ? ` (${offHours.toFixed(1)} hours off in between)` : ""}: ${counts.join(", ")}.`,
     remembered > 0 ? `Remembered ${remembered} risky issues from earlier passes and did not ask about them again.` : "",
     // Never shortened: these are what the reader has to act on.
-    section("What needs you", merge.map(({ key, text }) => `Merge or reject ${text} (issue ${key})`), Infinity),
-    section("Tried and dropped", dropped.map(({ key, text }) => `${key}: ${short(text)}`)),
+    section("What needs you", merge.map(({ key, text, related }) => `Merge or reject ${text} (issue ${key}${related ? `, +${related} related` : ""})`), Infinity),
+    section("Tried and dropped", dropped.map(({ key, text, related }) => `${key}${related ? ` (+${related} related)` : ""}: ${short(text)}`)),
     section("Skipped as too risky", skipped.map(([key, reason]) => `${key}: ${short(reason)}`)),
     section("What went wrong", troubles(entries, off)),
     ended?.detail ? `When time was up, ${ended.detail}.` : "",
@@ -63,10 +63,13 @@ function short(text: string): string {
   return line.length > textLength ? `${line.slice(0, textLength)}…` : line;
 }
 
-/** A record's detail is "<issue key>: <reason or pull request URL>". */
-function outcome(detail = ""): { key: string; text: string } {
+/** A record's detail is "<issue key>: <reason or pull request URL>", then " (+<n> related)" for a group. */
+function outcome(detail = ""): { key: string; text: string; related: number } {
   const [key, ...rest] = detail.split(": ");
-  return { key: key!, text: rest.join(": ") };
+  const text = rest.join(": ");
+  const group = text.lastIndexOf(" (+");
+  const related = group < 0 ? null : /^ \(\+(\d+) related\)$/.exec(text.slice(group));
+  return { key: key!, text: related ? text.slice(0, group) : text, related: Number(related?.[1] ?? 0) };
 }
 
 /** Scout's entries end in "; skipped <key> (<reason>)" for each; each issue is kept once. */

@@ -72,6 +72,15 @@ Coffee first, then the merge button.
 `);
 });
 
+test("a grouped pass names its related issues and keeps the URL clean", () => {
+  const report = buildReport([
+    entry("00:00", "record", "passed", "AZ1: https://github.com/me/fork/pull/1 (+2 related)"),
+    entry("00:10", "record", "dropped", "AZ5: lint failed (+1 related)"),
+  ]);
+  assert.match(report, /- Merge or reject https:\/\/github.com\/me\/fork\/pull\/1 \(issue AZ1, \+2 related\)\n/);
+  assert.match(report, /- AZ5 \(\+1 related\): lint failed\n/);
+});
+
 test("empty sections are left out, and only record entries are counted", () => {
   const report = buildReport(inOrder([
     ...running("00:00", "01:30"),

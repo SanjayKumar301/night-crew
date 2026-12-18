@@ -34,6 +34,12 @@ export function shortReason(message: string): string {
 /** A TirionError reads `what happened: output`. */
 export const tirionReason = ({ message }: TirionError) => shortReason(message);
 
+/** The commit and pull request title: one issue, or the group Scout took from one file. */
+export function fixTitle({ issue, related }: Pass): string {
+  const { rule, file } = issue!;
+  return related.length > 0 ? `Fix ${related.length + 1} SonarQube ${rule} issues in ${file}` : `Fix SonarQube ${rule} in ${file}`;
+}
+
 /** Whether `file` is, or is inside, one of the protected paths. */
 export const isProtected = (protectedPaths: string[], file: string) =>
   protectedPaths.some((path) => file === path || file.startsWith(path.endsWith("/") ? path : `${path}/`));
@@ -52,8 +58,9 @@ export async function logged(
   const skipped = step === "scout" ? next.skipped.map(({ key, reason }) => `; skipped ${key} (${reason})`) : [];
   // Before the skips: the report reads each of them up to the end of the entry.
   const remembered = step === "scout" && next.remembered ? `; remembered ${next.remembered} risky` : "";
+  const related = step === "scout" && next.related.length > 0 ? `; related ${next.related.map(({ key }) => key).join(", ")}` : "";
   const event = next.status === "active" ? "done" : next.status;
-  deps.log.append({ passId: pass.id, step, event, detail: outcome + remembered + skipped.join("") });
+  deps.log.append({ passId: pass.id, step, event, detail: outcome + remembered + related + skipped.join("") });
   return next;
 }
 

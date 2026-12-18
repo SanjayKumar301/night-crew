@@ -26,20 +26,23 @@ export async function record(pass: Pass, deps: Deps): Promise<Pass> {
   if (!deps.log.read().some(({ passId, step }) => passId === pass.id && step === "record")) {
     // Remembered first: a kill before the entry then writes the note again, not loses it.
     await remember(pass, deps);
-    const detail = [pass.issue?.key, pass.reason ?? pass.prUrl].filter(Boolean).join(": ");
+    const related = pass.related.length > 0 ? ` (+${pass.related.length} related)` : "";
+    const detail = [pass.issue?.key, pass.reason ?? pass.prUrl].filter(Boolean).join(": ") + related;
     deps.log.append({ passId: pass.id, step: "record", event: pass.status, detail });
   }
   return pass;
 }
 
-async function remember({ issue, status, reason, prUrl }: Pass, deps: Deps): Promise<void> {
+async function remember({ issue, related, status, reason, prUrl }: Pass, deps: Deps): Promise<void> {
   if (!issue || (status !== "passed" && status !== "dropped")) return;
   const at = deps.now().toISOString();
-  await deps.memory.remember(noteAbout(issue, { kind: "finished", outcome: status, reason: reason ?? prUrl ?? "", at }));
+  for (const each of [issue, ...related]) {
+    await deps.memory.remember(noteAbout(each, { kind: "finished", outcome: status, reason: reason ?? prUrl ?? "", at }));
+  }
 }
 
 const newPass = (): Pass => ({
-  id: randomUUID(), status: "active", attempt: 1, issue: null, skipped: [],
+  id: randomUUID(), status: "active", attempt: 1, issue: null, skipped: [], related: [],
   branch: null, reason: null, prNumber: null, prUrl: null,
 });
 
@@ -66,7 +69,11 @@ export async function runPass(deps: Deps, checkpointFile: string): Promise<Pass>
       name,
       description: `Night Crew step ${name}`,
       inputSchema: { type: "object" },
-      execute: (input: StepInput) => keep(() => step((input.content ?? input.pass)!, deps)),
+      // A checkpoint from before `related` existed has none.
+      execute: (input: StepInput) => keep(() => {
+        const pass = (input.content ?? input.pass)!;
+        return step({ ...pass, related: pass.related ?? [] }, deps);
+      }),
     }));
   const workflow = defineWorkflow({
     name: "night-crew-pass",

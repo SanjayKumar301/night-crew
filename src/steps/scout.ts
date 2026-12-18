@@ -33,12 +33,23 @@ async function pick(start: Pass, deps: Deps): Promise<Pass> {
       await deps.memory.remember(noteAbout(known.get(skippedKey)!, { kind: "skipped", reason: String(why), at }));
     }
     const issue = candidates.find((each) => each.key === key);
-    if (issue) return { ...found, issue };
+    if (issue) return { ...found, issue, related: relatedTo(issue, candidates, found.skipped) };
     return idle(found, key === null ? `nothing chosen: ${reason}` : `chose an unknown issue: ${key}`);
   } catch (error) {
     if (!(error instanceof TirionError)) throw error;
     return idle(pass, tirionReason(error));
   }
+}
+
+const mostRelated = 9;
+
+/** The other candidates of the same rule in the same file that Tirion did not just reject, in line order. */
+function relatedTo(issue: Issue, candidates: Issue[], skipped: Pass["skipped"]): Issue[] {
+  return candidates
+    .filter((each) => each.key !== issue.key && each.rule === issue.rule && each.file === issue.file)
+    .filter((each) => !skipped.some(({ key }) => key === each.key))
+    .sort((a, b) => (a.line ?? Infinity) - (b.line ?? Infinity))
+    .slice(0, mostRelated);
 }
 
 /** A skip holds only while SonarQube reports the issue as it was: another line or message is judged again. */

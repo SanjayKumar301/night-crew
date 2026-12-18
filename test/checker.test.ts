@@ -19,6 +19,19 @@ test("a change under a protected path is rejected before any check runs", async 
   assert.equal(checks.length, 0);
 });
 
+test("a grouped fix is held to the same protected paths and checks", async (t) => {
+  const related = [{ ...onBranch().issue!, key: "AZ2", line: 2 }];
+  const protectedRun = setup(t);
+  protectedRun.branchWith("test/a.test.ts", "weaker\n");
+  const result = await checker(onBranch({ related }), protectedRun.deps);
+  assert.equal(result.reason, "changed protected files: test/a.test.ts");
+  assert.equal(protectedRun.checks.length, 0);
+
+  const failing = setup(t, { check: (command) => (command[1] === "test" ? { code: 1, stdout: "1 test failed" } : {}) });
+  failing.branchWith("src/a.ts", "fixed\n");
+  assert.match((await checker(onBranch({ related }), failing.deps)).reason!, /^"npm test" failed/);
+});
+
 test("moving a test out of a protected path is rejected", async (t) => {
   const { deps, git, branchWith } = setup(t);
   branchWith("src/a.ts", "fixed\n");

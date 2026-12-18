@@ -36,6 +36,18 @@ test("the fix is committed on the issue's branch with an attempt trailer", async
   assert.equal(args.includes("--mode"), false);
 });
 
+test("a grouped fix lists every issue, may leave one that would change behaviour, and is titled by the count", async (t) => {
+  const { deps, git, prompts } = fixing(t);
+  const related = [{ ...pass().issue!, key: "AZ2", message: "Second one", line: 7 }];
+
+  await fixer(pass({ related }), deps);
+
+  const { text } = prompts[0]!;
+  assert.ok(text.includes(JSON.stringify(related)));
+  assert.match(text, /leave it as it is/);
+  assert.equal(commits(git).split("\n")[0], "Fix 2 SonarQube typescript:S1 issues in src/a.ts");
+});
+
 test("the prompt names the configured checks as the only ones to run, ready for PowerShell", async (t) => {
   const { deps, prompts } = fixing(t);
   deps.config.checks = [

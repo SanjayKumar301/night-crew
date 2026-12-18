@@ -24,6 +24,24 @@ test("the branch is pushed, a pull request opened and the gate awaited", async (
   assert.equal(deps.log.read().at(-1)!.detail, `AZ1: ${url}`);
 });
 
+test("a grouped pull request is titled by the count and lists every issue", async (t) => {
+  const { deps } = fixed(t);
+  const related = [{ ...onBranch().issue!, key: "AZ2", message: "Second one", line: 7 }];
+  const calls: string[][] = [];
+  const run = deps.run;
+  deps.run = async (command, args, options) => {
+    if (command === "gh") calls.push(args);
+    return run(command, args, options);
+  };
+
+  await gatekeeper(onBranch({ related }), deps);
+
+  const create = calls.find((args) => args[1] === "create")!;
+  assert.equal(create[create.indexOf("--title") + 1], "Fix 2 SonarQube typescript:S1 issues in src/a.ts");
+  const body = create[create.indexOf("--body") + 1]!;
+  assert.ok(body.includes("AZ1: Remove this") && body.includes("AZ2: Second one"));
+});
+
 test("killed after the push, or run twice, there is exactly one pull request", async (t) => {
   const { deps, git, pulls } = fixed(t);
   git("push", "origin", "night/AZ1");

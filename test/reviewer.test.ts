@@ -16,6 +16,18 @@ test("the reviewer sees the issue and the diff, read-only", async (t) => {
   assert.deepEqual(args.slice(-2), ["--mode", "ask"]);
 });
 
+test("the reviewer sees the related issues and rejects a changed behaviour for any of them", async (t) => {
+  const { deps, branchWith, prompts } = setup(t, { tirion: () => "APPROVE" });
+  branchWith("src/a.ts", "fixed\n");
+  const related = [{ ...onBranch().issue!, key: "AZ2", message: "Second one", line: 7 }];
+
+  await reviewer(onBranch({ related }), deps);
+
+  const { text } = prompts[0]!;
+  assert.ok(text.includes(JSON.stringify(related)));
+  assert.match(text, /changes behaviour for any of them/);
+});
+
 test("anything but the first word APPROVE is a rejection", async (t) => {
   for (const answer of ["REJECT: changes output", "APPROVED", "approve", "I APPROVE", ""]) {
     const { deps, branchWith } = setup(t, { tirion: () => answer });

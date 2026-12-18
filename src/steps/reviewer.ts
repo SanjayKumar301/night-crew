@@ -16,11 +16,13 @@ async function review(pass: Pass, deps: Deps): Promise<Pass> {
 
 const prompt = (pass: Pass, diff: string) => `Review this fix for a SonarQube issue. Do not change any file.
 Reject it if it could change behaviour, does not fix the issue or does anything else.
+If related issues are listed, they should be fixed too, but one that cannot be fixed without
+changing behaviour may be left as it is: reject a diff that changes behaviour for any of them.
 Start your answer with the word APPROVE or REJECT, then give the reason.
 
 Issue:
 ${JSON.stringify(pass.issue)}
-
+${pass.related.length > 0 ? `\nRelated issues:\n${JSON.stringify(pass.related)}\n` : ""}
 Diff:
 ${diff}
 `;

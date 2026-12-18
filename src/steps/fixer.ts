@@ -1,6 +1,6 @@
 import { git } from "../git.ts";
 import type { Issue, Pass } from "../types.ts";
-import { ask, fail, logged, orFail, shortReason, type Deps } from "./step.ts";
+import { ask, fail, fixTitle, logged, orFail, shortReason, type Deps } from "./step.ts";
 
 export async function fixer(pass: Pass, deps: Deps): Promise<Pass> {
   const { issue, status } = pass;
@@ -23,13 +23,13 @@ async function fix(deps: Deps, pass: Pass, issue: Issue, rejected: string | null
   const before = await inRepo("rev-parse", "HEAD");
   const notes = await deps.memory.notes();
   const earlier = notes.findLast(({ kind, key, outcome }) => kind === "finished" && key === issue.key && outcome === "dropped");
-  const { text } = await ask(deps, prompt(deps, issue, rejected, earlier?.reason), false, `${pass.id} fixer`);
+  const { text } = await ask(deps, prompt(deps, issue, pass.related, rejected, earlier?.reason), false, `${pass.id} fixer`);
   // Should Tirion commit after all, keep its changes and drop its commits.
   await inRepo("reset", "--soft", before);
   await inRepo("add", "--all");
   if (!(await inRepo("status", "--porcelain"))) return fail(deps, pass, shortReason(`no change made: ${text}`));
   await inRepo(
-    "commit", "-m", `Fix SonarQube ${issue.rule} in ${issue.file}`, "-m", `Night-Crew-Attempt: ${mark}`,
+    "commit", "-m", fixTitle(pass), "-m", `Night-Crew-Attempt: ${mark}`,
   );
   return pass;
 }
@@ -65,14 +65,17 @@ const commandLine = (command: string[]) => {
   return line.startsWith("'") ? `& ${line}` : line;
 };
 
-function prompt({ config }: Deps, issue: Issue, rejected: string | null, earlier?: string): string {
+function prompt({ config }: Deps, issue: Issue, related: Issue[], rejected: string | null, earlier?: string): string {
+  const others = related.length > 0
+    ? `\nFix these related issues too (same rule, same file):\n${JSON.stringify(related)}\nIf one of them cannot be fixed without changing behaviour, leave it as it is.\n`
+    : "";
   const before = earlier ? `\nAn earlier attempt on this issue was dropped, so avoid its mistake: ${earlier}\n` : "";
   const again = before + (rejected ? `\nThe first attempt was rejected, so correct it: ${rejected}\n` : "");
   return `Fix this SonarQube issue in this repository:
 ${JSON.stringify(issue)}
-${again}
+${others}${again}
 Rules:
-- Fix only this issue, without changing behaviour.
+- Fix only ${related.length > 0 ? "these issues" : "this issue"}, without changing behaviour.
 - Do not edit anything under these protected paths: ${config.protectedPaths.join(", ")}
 - Do not commit, push or switch branches. Leave the change in the working directory.
 
